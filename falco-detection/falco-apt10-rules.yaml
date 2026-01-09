@@ -1,0 +1,79 @@
+# Falco Rules for APT10 (Stone Panda) - 5G/Telecom
+# Safe detections aligned to the APT10 abilities
+
+- required_engine_version: 10
+
+- list: apt10_sensitive_keywords
+  items: [password, secret, token, key, mongo, mongodb]
+
+- rule: APT10 - Read ServiceAccount Token
+  desc: Container reading Kubernetes service account token (credential access)
+  condition: evt.type=open and evt.dir=< and fd.name contains /var/run/secrets/kubernetes.io/serviceaccount/token and container
+  output: "APT10 SA token read (user=%user.name process=%proc.name file=%fd.name container=%container.name)"
+  priority: CRITICAL
+  tags: [apt10, credential-access, kubernetes]
+  enabled: true
+
+- rule: APT10 - ENV Secrets Enumeration
+  desc: Process searching environment for secrets
+  condition: (evt.type=execve and proc.name=grep and (proc.args icontains "password" or proc.args icontains "secret" or proc.args icontains "token")) and container
+  output: "APT10 ENV secrets enumeration (user=%user.name proc=%proc.name args=%proc.args container=%container.name)"
+  priority: WARNING
+  tags: [apt10, cred-discovery]
+  enabled: true
+
+- rule: APT10 - MongoDB Connection Probe
+  desc: Process probing MongoDB via connection string or client
+  condition: (evt.type=execve and (proc.args icontains "mongodb://" or proc.name in (mongo, mongosh))) and container
+  output: "APT10 MongoDB probe (proc=%proc.name args=%proc.args container=%container.name)"
+  priority: WARNING
+  tags: [apt10, discovery, database]
+  enabled: true
+
+- rule: APT10 - Archive Creation in /tmp
+  desc: Process creating an archive (tar/zip/gzip) likely for staging/exfil
+  condition: evt.type=execve and (proc.name in (tar, zip, gzip)) and container
+  output: "APT10 archive utility executed (proc=%proc.name args=%proc.args container=%container.name)"
+  priority: WARNING
+  tags: [apt10, exfiltration]
+  enabled: true
+
+- rule: APT10 - Base64 Usage on Data
+  desc: Base64 used which may suggest encoding for exfiltration
+  condition: evt.type=execve and proc.name=base64 and container
+  output: "APT10 base64 usage (proc=%proc.name args=%proc.args container=%container.name)"
+  priority: NOTICE
+  tags: [apt10, exfiltration]
+  enabled: true
+
+- rule: APT10 - DNS Tool Execution
+  desc: DNS tools execution possibly for tunneling or C2
+  condition: evt.type=execve and proc.name in (nslookup, dig) and container
+  output: "APT10 DNS tool executed (proc=%proc.name args=%proc.args container=%container.name)"
+  priority: WARNING
+  tags: [apt10, c2]
+  enabled: true
+
+- rule: APT10 - curl/wget Outbound Probe
+  desc: Outbound HTTP(S) probe using curl/wget
+  condition: evt.type=execve and proc.name in (curl, wget) and container
+  output: "APT10 HTTP(S) egress probe (proc=%proc.name args=%proc.args container=%container.name)"
+  priority: WARNING
+  tags: [apt10, c2]
+  enabled: true
+
+- rule: APT10 - Cron Persistence Attempt
+  desc: Write access to cron dirs/files from a container
+  condition: container and evt.dir=> and evt.type in (open, openat) and (fd.name startswith /etc/cron or fd.name startswith /var/spool/cron)
+  output: "APT10 cron write attempt (proc=%proc.name file=%fd.name user=%user.name container=%container.name)"
+  priority: CRITICAL
+  tags: [apt10, persistence]
+  enabled: true
+
+- rule: APT10 - Webshell Drop Attempt
+  desc: Write new file into common web roots from a container
+  condition: container and evt.dir=> and evt.type in (open, openat, creat) and (fd.name startswith /var/www/html or fd.name startswith /usr/share/nginx/html)
+  output: "APT10 potential webshell drop (proc=%proc.name file=%fd.name user=%user.name container=%container.name)"
+  priority: CRITICAL
+  tags: [apt10, persistence]
+  enabled: true

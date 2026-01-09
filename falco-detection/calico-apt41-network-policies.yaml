@@ -1,0 +1,39 @@
+apiVersion: crd.projectcalico.org/v1
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt41-default-deny-egress
+spec:
+  selector: all()
+  types:
+    - Egress
+  egress:
+    - action: Allow
+      protocol: UDP
+      destination:
+        nets:
+          - 10.0.0.0/8
+          - 192.168.0.0/16
+          - 172.16.0.0/12
+        ports: [53]
+    - action: Allow
+      protocol: TCP
+      destination:
+        nets:
+          - 10.0.0.0/8
+          - 192.168.0.0/16
+          - 172.16.0.0/12
+        ports: [443]
+    - action: Deny
+      protocol: TCP
+      destination:
+        ports: [22]
+      metadata:
+        annotations:
+          apt41: T1021.004 SSH lateral movement blocked
+    - action: Deny
+      protocol: TCP
+      destination:
+        ports: [80,8080]
+      metadata:
+        annotations:
+          apt41: T1048 HTTP exfiltration blocked

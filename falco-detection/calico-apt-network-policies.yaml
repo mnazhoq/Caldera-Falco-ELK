@@ -1,0 +1,624 @@
+---
+# Calico Network Policies for APT Detection and Prevention
+# Comprehensive policies covering all 14 APT groups
+
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-default-deny-all
+spec:
+  order: 2000
+  selector: apt-monitoring == 'enabled'
+  types:
+  - Ingress
+  - Egress
+  # Default deny - allow only explicitly permitted traffic
+
+---
+# APT-001: Block External Network Scanning (APT10, APT29, APT35, APT41, Dragonfly)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-block-network-scanning
+spec:
+  order: 100
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Block common scanning ports
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 22    # SSH scanning
+      - 23    # Telnet
+      - 445   # SMB
+      - 3389  # RDP
+      - 5985  # WinRM
+      - 8080  # Alt HTTP
+      notNets:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    metadata:
+      annotations:
+        apt-technique: "T1046"
+        apt-groups: "APT10,APT41"
+        description: "Network Service Scanning"
+  
+  - action: Deny
+    protocol: TCP
+    destination:
+      ports:
+      - 22
+      - 23
+      - 445
+      - 3389
+      - 5985
+      notNets:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+
+---
+# APT-002: Detect and Block C2 Communication (APT19, APT29, Windshift)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-block-suspicious-c2
+spec:
+  order: 110
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Log suspicious outbound connections
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 4444  # Metasploit default
+      - 4445
+      - 5555
+      - 8888
+      - 9999
+      - 31337 # Common backdoor port
+    metadata:
+      annotations:
+        apt-technique: "T1071.001"
+        apt-groups: "APT19,Windshift"
+        description: "Web C2 Communication"
+  
+  - action: Deny
+    protocol: TCP
+    destination:
+      ports:
+      - 4444
+      - 4445
+      - 31337
+
+---
+# APT-003: Prevent Lateral Movement via SSH (APT10, APT28, APT5)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-restrict-ssh-lateral-movement
+spec:
+  order: 120
+  selector: role != 'bastion'
+  types:
+  - Egress
+  egress:
+  # Log and restrict SSH egress from non-bastion pods
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 22
+    metadata:
+      annotations:
+        apt-technique: "T1021.004"
+        apt-groups: "APT10,APT28,APT5"
+        description: "SSH Lateral Movement"
+  
+  - action: Deny
+    protocol: TCP
+    destination:
+      ports:
+      - 22
+      nets:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+
+---
+# APT-004: Block Data Exfiltration (APT3, APT28, APT41, Dragonfly)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-block-data-exfiltration
+spec:
+  order: 130
+  selector: data-sensitivity == 'high'
+  types:
+  - Egress
+  egress:
+  # Log large outbound transfers
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 21    # FTP
+      - 69    # TFTP
+      - 873   # Rsync
+      - 2049  # NFS
+      notNets:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    metadata:
+      annotations:
+        apt-technique: "T1048.003"
+        apt-groups: "APT41,APT3"
+        description: "Exfiltration Over Alternative Protocol"
+  
+  - action: Deny
+    protocol: TCP
+    destination:
+      ports:
+      - 21
+      - 69
+      - 873
+      notNets:
+      - 10.0.0.0/8
+
+---
+# APT-005: Kubernetes API Server Protection (All APT groups)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-k8s-api-access-control
+spec:
+  order: 50
+  selector: role != 'k8s-admin'
+  types:
+  - Egress
+  egress:
+  # Log Kubernetes API access from non-admin pods
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 6443
+      - 8080
+      services:
+        name: kubernetes
+        namespace: default
+    metadata:
+      annotations:
+        apt-technique: "T1552.007"
+        apt-groups: "All"
+        description: "Unsecured Credentials: Container API"
+  
+  # Allow only to specific API endpoints if needed
+  - action: Pass
+    protocol: TCP
+    destination:
+      selector: k8s-api == 'allowed'
+
+---
+# APT-006: Block Reverse Shells (APT29, APT41)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-block-reverse-shells
+spec:
+  order: 140
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Detect reverse shell on non-standard ports
+  - action: Log
+    protocol: TCP
+    destination:
+      notPorts:
+      - 80
+      - 443
+      - 53
+      - 3306   # MySQL
+      - 5432   # PostgreSQL
+      - 6379   # Redis
+      - 27017  # MongoDB
+      notNets:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    metadata:
+      annotations:
+        apt-technique: "T1071"
+        apt-groups: "APT29,APT41"
+        description: "Application Layer Protocol"
+
+---
+# APT-007: 5G Core Network Function Protection
+apiVersion: projectcalico.org/v3
+kind: NetworkPolicy
+metadata:
+  name: apt-5g-nf-isolation
+  namespace: free5gc
+spec:
+  order: 60
+  selector: app.kubernetes.io/component in {'amf', 'smf', 'upf', 'nrf', 'udm', 'pcf', 'ausf'}
+  types:
+  - Ingress
+  - Egress
+  ingress:
+  # Only allow traffic from other 5G NFs
+  - action: Allow
+    protocol: TCP
+    source:
+      selector: app.kubernetes.io/part-of == 'free5gc'
+  
+  - action: Log
+    protocol: TCP
+    source:
+      notSelector: app.kubernetes.io/part-of == 'free5gc'
+    metadata:
+      annotations:
+        apt-technique: "T1021"
+        apt-groups: "All"
+        description: "Lateral Movement to 5G NF"
+  
+  - action: Deny
+    protocol: TCP
+    source:
+      notSelector: app.kubernetes.io/part-of == 'free5gc'
+  
+  egress:
+  # Allow communication between 5G NFs
+  - action: Allow
+    protocol: TCP
+    destination:
+      selector: app.kubernetes.io/part-of == 'free5gc'
+  
+  # Allow DNS
+  - action: Allow
+    protocol: UDP
+    destination:
+      ports:
+      - 53
+
+---
+# APT-008: Detect Container Escape Attempts
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-detect-container-escape
+spec:
+  order: 70
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Log attempts to access container runtime sockets
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 2375  # Docker API
+      - 2376  # Docker TLS
+      - 10250 # Kubelet
+    metadata:
+      annotations:
+        apt-technique: "T1611"
+        apt-groups: "APT29,APT41,Dragonfly"
+        description: "Escape to Host"
+  
+  - action: Deny
+    protocol: TCP
+    destination:
+      selector: role == 'container-runtime'
+
+---
+# APT-009: Restrict Privileged Pod Communication
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-privileged-pod-isolation
+spec:
+  order: 80
+  selector: privileged == 'true'
+  types:
+  - Ingress
+  - Egress
+  ingress:
+  # Log all ingress to privileged pods
+  - action: Log
+    metadata:
+      annotations:
+        apt-technique: "T1068"
+        apt-groups: "APT41"
+        description: "Exploitation for Privilege Escalation"
+  
+  egress:
+  # Log all egress from privileged pods
+  - action: Log
+    metadata:
+      annotations:
+        apt-technique: "T1611"
+        description: "Container Escape via Privileged Pod"
+
+---
+# APT-010: Credential Theft Prevention
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-block-credential-theft
+spec:
+  order: 90
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Block LDAP/AD enumeration
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 389   # LDAP
+      - 636   # LDAPS
+      - 3268  # Global Catalog
+      - 3269  # Global Catalog SSL
+      notNets:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    metadata:
+      annotations:
+        apt-technique: "T1087.002"
+        apt-groups: "APT10"
+        description: "Domain Account Discovery"
+
+---
+# APT-011: DNS Tunneling Detection (APT3, APT32)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-detect-dns-tunneling
+spec:
+  order: 150
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Log DNS queries to non-cluster DNS
+  - action: Log
+    protocol: UDP
+    destination:
+      ports:
+      - 53
+      notSelector: k8s-app == 'kube-dns'
+    metadata:
+      annotations:
+        apt-technique: "T1071.004"
+        apt-groups: "APT3,APT32"
+        description: "DNS Tunneling for C2"
+
+---
+# APT-012: Prevent Cluster Admin Abuse
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-cluster-admin-monitoring
+spec:
+  order: 40
+  selector: serviceaccount == 'cluster-admin'
+  types:
+  - Egress
+  egress:
+  # Log all cluster-admin service account activity
+  - action: Log
+    metadata:
+      annotations:
+        apt-technique: "T1078"
+        apt-groups: "All"
+        description: "Valid Accounts: Cluster Admin Abuse"
+
+---
+# APT-013: Inter-Namespace Communication Restriction
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-restrict-cross-namespace
+spec:
+  order: 160
+  selector: all()
+  types:
+  - Ingress
+  - Egress
+  ingress:
+  # Log cross-namespace traffic
+  - action: Log
+    source:
+      namespaceSelector: global()
+    metadata:
+      annotations:
+        apt-technique: "T1021"
+        apt-groups: "APT3,APT10,APT28,APT29,APT35"
+        description: "Lateral Movement: Cross-Namespace"
+  
+  # Allow only from same namespace by default
+  - action: Allow
+    source:
+      namespaceSelector: projectcalico.org/name == namespace
+  
+  egress:
+  # Allow to same namespace
+  - action: Allow
+    destination:
+      namespaceSelector: projectcalico.org/name == namespace
+
+---
+# APT-014: Web Shell Detection via Network Patterns
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-webshell-detection
+spec:
+  order: 170
+  selector: app in {'nginx', 'apache', 'httpd', 'tomcat'}
+  types:
+  - Egress
+  egress:
+  # Web servers should not initiate outbound connections
+  - action: Log
+    protocol: TCP
+    destination:
+      notPorts:
+      - 53
+      - 80
+      - 443
+    metadata:
+      annotations:
+        apt-technique: "T1505.003"
+        apt-groups: "APT29,APT32,APT35,APT5"
+        description: "Web Shell Network Activity"
+  
+  - action: Deny
+    protocol: TCP
+    destination:
+      notPorts:
+      - 53
+      - 80
+      - 443
+      - 3306
+      - 5432
+
+---
+# APT-015: Detect Port Forwarding/Tunneling
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-detect-port-forwarding
+spec:
+  order: 180
+  selector: all()
+  types:
+  - Egress
+  egress:
+  # Detect SOCKS proxy ports
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 1080  # SOCKS
+      - 3128  # Squid
+      - 8123  # Polipo
+    metadata:
+      annotations:
+        apt-technique: "T1090"
+        apt-groups: "APT3,APT28"
+        description: "Proxy: Internal Proxy"
+
+---
+# NetworkPolicy for ELK Stack Protection
+apiVersion: projectcalico.org/v3
+kind: NetworkPolicy
+metadata:
+  name: apt-elk-protection
+  namespace: elk
+spec:
+  order: 30
+  selector: app in {'elasticsearch', 'kibana', 'logstash'}
+  types:
+  - Ingress
+  ingress:
+  # Only allow from monitoring agents
+  - action: Allow
+    protocol: TCP
+    source:
+      selector: monitoring-agent == 'true'
+  
+  # Log unauthorized access attempts
+  - action: Log
+    protocol: TCP
+    source:
+      notSelector: monitoring-agent == 'true'
+    metadata:
+      annotations:
+        apt-technique: "T1530"
+        apt-groups: "APT3,APT32,APT39,Dragonfly"
+        description: "Data from Cloud Storage Object"
+  
+  - action: Deny
+    protocol: TCP
+    source:
+      notSelector: monitoring-agent == 'true'
+
+---
+# APT-016: Rate Limiting for Brute Force Prevention (APT28)
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-brute-force-protection
+spec:
+  order: 190
+  selector: has(public-service)
+  types:
+  - Ingress
+  ingress:
+  # This would typically be implemented with additional tooling
+  # Log high-rate connection attempts
+  - action: Log
+    protocol: TCP
+    destination:
+      ports:
+      - 22
+      - 3389
+      - 5985
+    metadata:
+      annotations:
+        apt-technique: "T1110.001"
+        apt-groups: "APT28"
+        description: "Brute Force: Password Guessing"
+
+---
+# APT-017: Egress Allowlist for Critical Services
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: apt-critical-service-egress-allowlist
+spec:
+  order: 200
+  selector: tier == 'critical'
+  types:
+  - Egress
+  egress:
+  # Allow only to approved external services
+  - action: Allow
+    protocol: TCP
+    destination:
+      nets:
+      # Add your approved CIDR blocks here
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+  
+  # Allow DNS
+  - action: Allow
+    protocol: UDP
+    destination:
+      ports:
+      - 53
+  
+  # Log and deny everything else
+  - action: Log
+    metadata:
+      annotations:
+        apt-technique: "T1041"
+        apt-groups: "APT3"
+        description: "Exfiltration Over C2 Channel"
+  
+  - action: Deny

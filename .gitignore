@@ -1,0 +1,132 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Generated files
+*.pyc
+*.pyo
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Caldera runtime
+caldera-setup/.vagrant/
+caldera-setup/data/
+caldera-setup/*.db
+caldera-setup/abilities/
+caldera-setup/adversaries/
+caldera-setup/operations/
+
+# Kubernetes
+.kubeconfig
+kubeconfig*
+*.pem
+*.key
+*.crt
+secrets.yaml
+
+# Credentials and secrets
+*.env
+.env.local
+*.env.*.local
+credentials.json
+secrets.json
+api-key.txt
+password.txt
+
+# IDE and Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+
+# OS
+Thumbs.db
+.DS_Store
+*.app
+*.exe
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak
+*.backup
+.cache/
+
+# Docker
+.dockerignore
+docker-compose.override.yml
+
+# Logs
+logs/
+*.log
+/var/log/
+
+# Node modules (if any frontend)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv
+
+# Backup files
+*.backup
+*.bak
+*.tmp
+*~
+
+# ELK specific
+elasticsearch-data/
+kibana-dashboards/
+logstash-logs/
+
+# Large files
+*.7z
+*.zip
+*.rar
+*.tar.gz
+
+# Certificates (security)
+*.p12
+*.pfx
+*.cert
+
+# Performance/monitoring
+*.prof
+*.pprof
+perf.data

@@ -1,0 +1,955 @@
+---
+# Comprehensive Falco Rules for APT Detection
+# Covering all 14 APT groups from the APTsDataset
+# MITRE ATT&CK Techniques: 88 unique techniques
+# Generated: 2026-01-06
+
+- required_engine_version: 0.31.0
+
+# ==========================================
+# RECONNAISSANCE & DISCOVERY
+# ==========================================
+
+# T1082: System Information Discovery
+- rule: APT_System_Information_Discovery
+  desc: Detects system enumeration activities common to APT29, APT3, APT35, APT41
+  condition: >
+    spawned_process and 
+    (proc.name in (uname, hostname, lsb_release, hostnamectl) or
+     (proc.name = cat and (proc.args contains "os-release" or proc.args contains "issue")) or
+     (proc.name in (free, nproc, lscpu, dmidecode)))
+  output: >
+    APT System Information Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name image=%container.image.repository technique=T1082)
+  priority: WARNING
+  tags: [mitre_discovery, T1082, APT29, APT3, APT35, APT41]
+  source: syscall
+
+# T1083: File and Directory Discovery
+- rule: APT_File_Directory_Discovery
+  desc: Detects file system enumeration used by APT10, APT28, APT29, APT3, APT32
+  condition: >
+    spawned_process and
+    ((proc.name = find and (proc.args contains ".conf" or proc.args contains ".log" or 
+      proc.args contains ".txt" or proc.args contains ".yaml" or proc.args contains ".yml")) or
+     (proc.name = ls and (proc.args contains "-R" or proc.args contains "-la")) or
+     (proc.name in (tree, locate)) or
+     (proc.name = grep and (proc.args contains "-r" or proc.args contains "-R")))
+  output: >
+    APT File/Directory Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name pwd=%proc.cwd technique=T1083)
+  priority: WARNING
+  tags: [mitre_discovery, T1083, APT10, APT28, APT29, APT3, APT32]
+  source: syscall
+
+# T1016: System Network Configuration Discovery
+- rule: APT_Network_Configuration_Discovery
+  desc: Detects network configuration enumeration by APT10, APT3, APT19, APT32, APT35
+  condition: >
+    spawned_process and
+    (proc.name in (ifconfig, ip, route, arp, netstat, ss) or
+     (proc.name = cat and (proc.args contains "resolv.conf" or 
+      proc.args contains "hosts" or proc.args contains "network")))
+  output: >
+    APT Network Config Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1016)
+  priority: WARNING
+  tags: [mitre_discovery, T1016, APT10, APT19, APT3, APT32, APT35]
+  source: syscall
+
+# T1018: Remote System Discovery
+- rule: APT_Remote_System_Discovery
+  desc: Detects remote system enumeration by APT10, APT3, APT32, APT35, APT39
+  condition: >
+    spawned_process and
+    (proc.name in (arp, ping, nmap) or
+     (proc.name = cat and proc.args contains "/etc/hosts") or
+     (proc.name in (nslookup, dig, host)))
+  output: >
+    APT Remote System Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1018)
+  priority: WARNING
+  tags: [mitre_discovery, T1018, APT10, APT3, APT32, APT35, APT39]
+  source: syscall
+
+# T1046: Network Service Scanning
+- rule: APT_Network_Service_Scanning
+  desc: Detects network port scanning used by APT10, APT41
+  condition: >
+    spawned_process and
+    ((proc.name = nmap and (proc.args contains "-p" or proc.args contains "-sT" or 
+      proc.args contains "-sS" or proc.args contains "vuln")) or
+     (proc.name in (nc, netcat) and (proc.args contains "-z" or proc.args contains "-v")) or
+     (proc.name = masscan))
+  output: >
+    APT Network Service Scanning (user=%user.name command=%proc.cmdline 
+    container=%container.name target=%proc.args technique=T1046)
+  priority: HIGH
+  tags: [mitre_discovery, T1046, APT10, APT41]
+  source: syscall
+
+# T1057: Process Discovery
+- rule: APT_Process_Discovery
+  desc: Detects process enumeration by APT28, APT29, APT3, APT35, APT5
+  condition: >
+    spawned_process and
+    ((proc.name = ps and (proc.args contains "aux" or proc.args contains "-ef")) or
+     (proc.name = top and proc.args contains "-b") or
+     proc.name in (pgrep, pidof, pstree))
+  output: >
+    APT Process Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1057)
+  priority: WARNING
+  tags: [mitre_discovery, T1057, APT28, APT29, APT3, APT35, APT5]
+  source: syscall
+
+# T1033: System Owner/User Discovery
+- rule: APT_User_Discovery
+  desc: Detects user enumeration by APT19, APT3, APT35, APT39, APT41, APT5, Windshift
+  condition: >
+    spawned_process and
+    (proc.name in (whoami, who, w, id, users, last, lastlog) or
+     (proc.name = cat and (proc.args contains "/etc/passwd" or proc.args contains "/etc/shadow")))
+  output: >
+    APT User Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1033)
+  priority: WARNING
+  tags: [mitre_discovery, T1033, APT19, APT3, APT35, APT39, APT41, APT5, Windshift]
+  source: syscall
+
+# T1049: System Network Connections Discovery
+- rule: APT_Network_Connections_Discovery
+  desc: Detects active connections enumeration by APT10, APT3, APT32, APT41, APT5
+  condition: >
+    spawned_process and
+    ((proc.name = netstat and (proc.args contains "-an" or proc.args contains "-tulpn")) or
+     (proc.name = ss and (proc.args contains "-tulpn" or proc.args contains "-a")) or
+     (proc.name = lsof and proc.args contains "-i"))
+  output: >
+    APT Network Connections Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1049)
+  priority: WARNING
+  tags: [mitre_discovery, T1049, APT10, APT3, APT32, APT41, APT5]
+  source: syscall
+
+# T1087.002: Account Discovery - Domain Account
+- rule: APT_Domain_Account_Discovery
+  desc: Detects domain account enumeration by APT10
+  condition: >
+    spawned_process and
+    (proc.name in (wbinfo, net) or
+     (proc.name = ldapsearch) or
+     (proc.cmdline contains "net group" and proc.cmdline contains "/domain"))
+  output: >
+    APT Domain Account Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1087.002)
+  priority: HIGH
+  tags: [mitre_discovery, T1087.002, APT10]
+  source: syscall
+
+# T1595.002: Active Scanning - Vulnerability Scanning
+- rule: APT_Vulnerability_Scanning
+  desc: Detects vulnerability scanning by APT29, APT35, Aquatic Panda, Dragonfly
+  condition: >
+    spawned_process and
+    ((proc.name = nmap and (proc.args contains "vuln" or proc.args contains "--script")) or
+     proc.name in (openvas, nikto, nuclei) or
+     (proc.cmdline contains "nessus" or proc.cmdline contains "qualys"))
+  output: >
+    APT Vulnerability Scanning (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1595.002)
+  priority: HIGH
+  tags: [mitre_reconnaissance, T1595.002, APT29, APT35, Aquatic_Panda, Dragonfly]
+  source: syscall
+
+# ==========================================
+# CREDENTIAL ACCESS
+# ==========================================
+
+# T1003.001: LSASS Memory Dump
+- rule: APT_LSASS_Memory_Dump
+  desc: Detects LSASS memory dumping by APT28, APT32, APT35, APT39, APT5, Aquatic Panda
+  condition: >
+    spawned_process and
+    ((proc.name in (procdump, mimikatz, pypykatz)) or
+     (open_read and fd.name pmatch (/proc/*/mem) and proc.name != ps) or
+     (proc.cmdline contains "lsass" and proc.cmdline contains "dump"))
+  output: >
+    APT LSASS Memory Dump Attempt (user=%user.name command=%proc.cmdline 
+    container=%container.name file=%fd.name technique=T1003.001)
+  priority: CRITICAL
+  tags: [mitre_credential_access, T1003.001, APT28, APT32, APT35, APT39, APT5, Aquatic_Panda]
+  source: syscall
+
+# T1003.002: Security Account Manager
+- rule: APT_SAM_Access
+  desc: Detects SAM database access by APT10, APT5, Dragonfly
+  condition: >
+    open_read and
+    (fd.name contains "/etc/shadow" or 
+     fd.name contains "/etc/security/opasswd" or
+     fd.name contains "SAM" or fd.name contains "SECURITY")
+  output: >
+    APT SAM Database Access (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1003.002)
+  priority: CRITICAL
+  tags: [mitre_credential_access, T1003.002, APT10, APT5, Dragonfly]
+  source: syscall
+
+# T1003.003: NTDS.dit Dumping
+- rule: APT_NTDS_Dump
+  desc: Detects Active Directory database dumping by APT28
+  condition: >
+    spawned_process and
+    ((proc.name in (ntdsutil, vssadmin)) or
+     (proc.cmdline contains "ntds.dit") or
+     (proc.cmdline contains "vssadmin" and proc.cmdline contains "shadow"))
+  output: >
+    APT NTDS Database Dump (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1003.003)
+  priority: CRITICAL
+  tags: [mitre_credential_access, T1003.003, APT28]
+  source: syscall
+
+# T1003.007: Proc Filesystem Credential Dumping
+- rule: APT_Proc_Credential_Dump
+  desc: Detects /proc filesystem credential access by APT10
+  condition: >
+    open_read and
+    (fd.name glob "/proc/*/environ" or 
+     fd.name glob "/proc/*/cmdline" or
+     fd.name glob "/proc/*/maps") and
+    not proc.name in (ps, top, htop, systemd)
+  output: >
+    APT Proc Filesystem Credential Access (user=%user.name proc=%proc.name 
+    file=%fd.name container=%container.name technique=T1003.007)
+  priority: HIGH
+  tags: [mitre_credential_access, T1003.007, APT10]
+  source: syscall
+
+# T1003.008: /etc/passwd and /etc/shadow
+- rule: APT_Password_File_Access
+  desc: Detects password file access by Aquatic Panda
+  condition: >
+    open_read and
+    (fd.name = "/etc/passwd" or fd.name = "/etc/shadow") and
+    not proc.name in (login, sshd, passwd, systemd, sudo)
+  output: >
+    APT Password File Access (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1003.008)
+  priority: HIGH
+  tags: [mitre_credential_access, T1003.008, Aquatic_Panda]
+  source: syscall
+
+# T1555.003: Credentials from Web Browsers
+- rule: APT_Browser_Credential_Theft
+  desc: Detects browser credential theft by APT41
+  condition: >
+    open_read and
+    (fd.name contains "/.mozilla/firefox" or 
+     fd.name contains "/.config/google-chrome" or
+     fd.name contains "Cookies" or fd.name contains "Login Data")
+  output: >
+    APT Browser Credential Theft (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1555.003)
+  priority: HIGH
+  tags: [mitre_credential_access, T1555.003, APT41]
+  source: syscall
+
+# T1110.001: Password Guessing
+- rule: APT_Password_Brute_Force
+  desc: Detects password brute-forcing by APT28
+  condition: >
+    spawned_process and
+    (proc.name in (hydra, medusa, ncrack, patator) or
+     (proc.cmdline contains "ssh" and proc.cmdline contains "password"))
+  output: >
+    APT Password Brute Force Attack (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1110.001)
+  priority: CRITICAL
+  tags: [mitre_credential_access, T1110.001, APT28]
+  source: syscall
+
+# ==========================================
+# PERSISTENCE
+# ==========================================
+
+# T1053.003: Cron Job Persistence
+- rule: APT_Cron_Job_Persistence
+  desc: Detects cron job creation for persistence by APT10, APT5
+  condition: >
+    spawned_process and
+    ((proc.name = crontab and (proc.args contains "-e" or proc.args contains "-l")) or
+     (open_write and (fd.name glob "/var/spool/cron/*" or 
+      fd.name glob "/etc/cron.*/*")))
+  output: >
+    APT Cron Job Persistence (user=%user.name command=%proc.cmdline 
+    file=%fd.name container=%container.name technique=T1053.003)
+  priority: HIGH
+  tags: [mitre_persistence, T1053.003, APT10, APT5]
+  source: syscall
+
+# T1037: Boot or Logon Initialization Scripts
+- rule: APT_Init_Script_Persistence
+  desc: Detects init script modification for persistence by APT29
+  condition: >
+    open_write and
+    (fd.name glob "/etc/init.d/*" or 
+     fd.name glob "/etc/rc*.d/*" or
+     fd.name = "/etc/rc.local" or
+     fd.name glob "/home/*/.bashrc" or
+     fd.name glob "/home/*/.profile" or
+     fd.name glob "/root/.bashrc")
+  output: >
+    APT Init Script Persistence (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1037)
+  priority: HIGH
+  tags: [mitre_persistence, T1037, APT29]
+  source: syscall
+
+# T1547.001: Registry Run Keys / Startup Folder
+- rule: APT_Autostart_Persistence
+  desc: Detects autostart persistence by APT3, APT32, APT39, Aquatic Panda, Windshift
+  condition: >
+    open_write and
+    (fd.name glob "/home/*/.config/autostart/*" or
+     fd.name glob "/etc/xdg/autostart/*" or
+     fd.name glob "/home/*/.kde/Autostart/*")
+  output: >
+    APT Autostart Persistence (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1547.001)
+  priority: HIGH
+  tags: [mitre_persistence, T1547.001, APT3, APT32, APT39, Aquatic_Panda, Windshift]
+  source: syscall
+
+# T1505.003: Web Shell
+- rule: APT_Web_Shell_Deployment
+  desc: Detects web shell deployment by APT29, APT32, APT35, APT5
+  condition: >
+    open_write and
+    ((fd.name glob "/var/www/*" and fd.name glob "*.php") or
+     (fd.name glob "/usr/share/nginx/*" and fd.name glob "*.php") or
+     (fd.name glob "*/webapps/*" and (fd.name glob "*.jsp" or fd.name glob "*.asp*")))
+  output: >
+    APT Web Shell Deployment (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1505.003)
+  priority: CRITICAL
+  tags: [mitre_persistence, T1505.003, APT29, APT32, APT35, APT5]
+  source: syscall
+
+# T1053.005: Scheduled Task
+- rule: APT_Scheduled_Task_Persistence
+  desc: Detects scheduled task creation by APT41
+  condition: >
+    spawned_process and
+    (proc.name = at or
+     (proc.name = systemctl and proc.args contains "timer"))
+  output: >
+    APT Scheduled Task Persistence (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1053.005)
+  priority: HIGH
+  tags: [mitre_persistence, T1053.005, APT41]
+  source: syscall
+
+# T1136.001: Create Local Account
+- rule: APT_Local_Account_Creation
+  desc: Detects local account creation by APT3, APT35, APT39, APT41, APT5, Dragonfly
+  condition: >
+    spawned_process and
+    ((proc.name = useradd) or
+     (proc.name = adduser) or
+     (proc.cmdline contains "net user" and proc.cmdline contains "/add"))
+  output: >
+    APT Local Account Creation (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1136.001)
+  priority: HIGH
+  tags: [mitre_persistence, T1136.001, APT3, APT35, APT39, APT41, APT5, Dragonfly]
+  source: syscall
+
+# T1098: Account Manipulation
+- rule: APT_Account_Manipulation
+  desc: Detects account manipulation by APT3, APT35, APT5, Dragonfly
+  condition: >
+    spawned_process and
+    ((proc.name = usermod and (proc.args contains "-G" or proc.args contains "-a")) or
+     (proc.name = passwd) or
+     (proc.cmdline contains "net user" and proc.cmdline contains "password"))
+  output: >
+    APT Account Manipulation (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1098)
+  priority: HIGH
+  tags: [mitre_persistence, T1098, APT3, APT35, APT5, Dragonfly]
+  source: syscall
+
+# T1546.002: Screensaver Persistence
+- rule: APT_Screensaver_Persistence
+  desc: Detects screensaver modification for persistence by APT28
+  condition: >
+    open_write and
+    (fd.name glob "/home/*/.xscreensaver" or
+     fd.name glob "/etc/X11/app-defaults/XScreenSaver")
+  output: >
+    APT Screensaver Persistence (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1546.002)
+  priority: HIGH
+  tags: [mitre_persistence, T1546.002, APT28]
+  source: syscall
+
+# ==========================================
+# PRIVILEGE ESCALATION
+# ==========================================
+
+# T1068: Exploitation for Privilege Escalation
+- rule: APT_Privilege_Escalation_Exploit
+  desc: Detects privilege escalation exploitation by APT41
+  condition: >
+    spawned_process and
+    ((proc.name in (dirtycow, dirtypipe)) or
+     (proc.cmdline contains "CVE-" and proc.cmdline contains "exploit") or
+     (proc.name = sudo and proc.args contains "-l"))
+  output: >
+    APT Privilege Escalation Exploit (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1068)
+  priority: CRITICAL
+  tags: [mitre_privilege_escalation, T1068, APT41]
+  source: syscall
+
+# T1055.012: Process Hollowing
+- rule: APT_Process_Injection
+  desc: Detects process injection attempts by APT10
+  condition: >
+    spawned_process and
+    (proc.name in (ptrace, gdb) or
+     (proc.cmdline contains "ptrace" and proc.cmdline contains "attach"))
+  output: >
+    APT Process Injection Attempt (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1055.012)
+  priority: CRITICAL
+  tags: [mitre_privilege_escalation, T1055.012, APT10]
+  source: syscall
+
+# ==========================================
+# DEFENSE EVASION
+# ==========================================
+
+# T1140: Deobfuscate/Decode Files or Information
+- rule: APT_File_Deobfuscation
+  desc: Detects file deobfuscation by APT10, APT28, APT29
+  condition: >
+    spawned_process and
+    ((proc.name in (base64, base32) and proc.args contains "-d") or
+     proc.name in (openssl, gpg) or
+     (proc.name in (7z, unzip, tar) and proc.args contains "x"))
+  output: >
+    APT File Deobfuscation (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1140)
+  priority: WARNING
+  tags: [mitre_defense_evasion, T1140, APT10, APT28, APT29]
+  source: syscall
+
+# T1036.004: Masquerade Task or Service
+- rule: APT_Process_Masquerading
+  desc: Detects process masquerading by APT10, APT29, APT41, Windshift
+  condition: >
+    spawned_process and
+    ((proc.name in (systemd, kthreadd, kworker) and proc.pname != init) or
+     (proc.name = bash and proc.cmdline contains "systemd") or
+     (open_write and fd.name glob "/tmp/systemd*"))
+  output: >
+    APT Process Masquerading (user=%user.name command=%proc.cmdline 
+    parent=%proc.pname container=%container.name technique=T1036.004)
+  priority: HIGH
+  tags: [mitre_defense_evasion, T1036.004, APT10, APT29, APT41, Windshift]
+  source: syscall
+
+# T1027: Obfuscated Files or Information
+- rule: APT_File_Obfuscation
+  desc: Detects file obfuscation by APT19, APT27, APT28, APT29, APT32, Windshift
+  condition: >
+    spawned_process and
+    ((proc.name = openssl and proc.args contains "enc") or
+     (proc.name in (base64, base32) and not proc.args contains "-d") or
+     (proc.name in (gzip, bzip2, xz) and proc.args contains "-c"))
+  output: >
+    APT File Obfuscation (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1027)
+  priority: WARNING
+  tags: [mitre_defense_evasion, T1027, APT19, APT27, APT28, APT29, APT32, Windshift]
+  source: syscall
+
+# T1070.004: File Deletion
+- rule: APT_File_Deletion
+  desc: Detects suspicious file deletion by APT28, APT3, APT35, APT5, Aquatic Panda, Dragonfly
+  condition: >
+    spawned_process and
+    ((proc.name = rm and (proc.args contains "-rf" or proc.args contains "-f")) or
+     (proc.name = shred and proc.args contains "-u") or
+     (proc.name = wipe))
+  output: >
+    APT Suspicious File Deletion (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1070.004)
+  priority: WARNING
+  tags: [mitre_defense_evasion, T1070.004, APT28, APT3, APT35, APT5, Aquatic_Panda, Dragonfly]
+  source: syscall
+
+# T1070.003: Clear Command History
+- rule: APT_Clear_Command_History
+  desc: Detects command history clearing by APT41
+  condition: >
+    spawned_process and
+    ((proc.cmdline contains "history -c") or
+     (proc.cmdline contains "rm" and proc.cmdline contains ".bash_history") or
+     (proc.cmdline contains "ln -sf /dev/null" and proc.cmdline contains "history") or
+     (proc.cmdline contains "unset HISTFILE"))
+  output: >
+    APT Clear Command History (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1070.003)
+  priority: HIGH
+  tags: [mitre_defense_evasion, T1070.003, APT41]
+  source: syscall
+
+# T1070.001: Clear Windows Event Logs (Linux equivalent)
+- rule: APT_Clear_System_Logs
+  desc: Detects system log clearing by APT28
+  condition: >
+    open_write and
+    (fd.name glob "/var/log/*" or fd.name glob "/var/log/*/*") and
+    proc.name in (truncate, dd) and
+    not proc.name in (rsyslogd, syslog-ng, journald)
+  output: >
+    APT Clear System Logs (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1070.001)
+  priority: HIGH
+  tags: [mitre_defense_evasion, T1070.001, APT28]
+  source: syscall
+
+# T1564.001: Hidden Files and Directories
+- rule: APT_Hidden_Files
+  desc: Detects hidden file creation by APT28
+  condition: >
+    open_write and
+    (fd.name pmatch (/home/*/.*) or fd.name pmatch (/tmp/.*) or fd.name pmatch (/var/tmp/.*)) and
+    not fd.name glob "*/.cache/*" and
+    not fd.name glob "*/.config/*" and
+    not proc.name in (bash, sh, systemd)
+  output: >
+    APT Hidden File Creation (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1564.001)
+  priority: WARNING
+  tags: [mitre_defense_evasion, T1564.001, APT28]
+  source: syscall
+
+# T1036.003: Rename System Utilities
+- rule: APT_Rename_System_Utilities
+  desc: Detects system utility renaming by APT10
+  condition: >
+    spawned_process and
+    proc.name = cp and
+    proc.args rcontains ("/bin/" or "/usr/bin/") and
+    proc.args contains "/tmp/"
+  output: >
+    APT Rename System Utilities (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1036.003)
+  priority: HIGH
+  tags: [mitre_defense_evasion, T1036.003, APT10]
+  source: syscall
+
+# T1027.010: Command Obfuscation
+- rule: APT_Command_Obfuscation
+  desc: Detects command obfuscation by APT32, Aquatic Panda
+  condition: >
+    spawned_process and
+    (proc.cmdline pmatch ("*\\x*") or
+     proc.cmdline pmatch ("*${*}*") or
+     (proc.name = bash and proc.cmdline contains "echo" and proc.cmdline contains "|" and proc.cmdline contains "sh"))
+  output: >
+    APT Command Obfuscation (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1027.010)
+  priority: HIGH
+  tags: [mitre_defense_evasion, T1027.010, APT32, Aquatic_Panda]
+  source: syscall
+
+# T1036.005: Match Legitimate Name or Location
+- rule: APT_Match_Legitimate_Name
+  desc: Detects matching legitimate process names by APT5
+  condition: >
+    spawned_process and
+    (proc.exepath glob "/tmp/*" or proc.exepath glob "/var/tmp/*") and
+    proc.name in (systemd, init, cron, sshd, nginx, apache, httpd)
+  output: >
+    APT Match Legitimate Process Name (user=%user.name command=%proc.cmdline 
+    exepath=%proc.exepath container=%container.name technique=T1036.005)
+  priority: HIGH
+  tags: [mitre_defense_evasion, T1036.005, APT5]
+  source: syscall
+
+# ==========================================
+# EXECUTION
+# ==========================================
+
+# T1059.004: Unix Shell
+- rule: APT_Unix_Shell_Execution
+  desc: Detects suspicious shell execution by APT5, APT41, Aquatic Panda
+  condition: >
+    spawned_process and
+    proc.name in (bash, sh, dash, zsh, fish) and
+    (proc.args contains "-c" or proc.args contains "-i") and
+    (proc.cmdline contains "curl" or proc.cmdline contains "wget" or proc.cmdline contains "nc")
+  output: >
+    APT Unix Shell Suspicious Execution (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1059.004)
+  priority: HIGH
+  tags: [mitre_execution, T1059.004, APT5, APT41, Aquatic_Panda]
+  source: syscall
+
+# T1059.006: Python
+- rule: APT_Python_Execution
+  desc: Detects Python script execution by APT29
+  condition: >
+    spawned_process and
+    (proc.name in (python, python3, python2) or proc.args contains ".py") and
+    (proc.cmdline contains "socket" or proc.cmdline contains "subprocess" or 
+     proc.cmdline contains "requests" or proc.cmdline contains "urllib")
+  output: >
+    APT Python Script Execution (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1059.006)
+  priority: WARNING
+  tags: [mitre_execution, T1059.006, APT29]
+  source: syscall
+
+# T1106: Native API
+- rule: APT_Native_API_Execution
+  desc: Detects native API execution by APT10
+  condition: >
+    spawned_process and
+    (proc.name in (strace, ltrace) or
+     proc.cmdline contains "syscall")
+  output: >
+    APT Native API Execution (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1106)
+  priority: WARNING
+  tags: [mitre_execution, T1106, APT10]
+  source: syscall
+
+# ==========================================
+# COLLECTION
+# ==========================================
+
+# T1560.001: Archive Collected Data
+- rule: APT_Data_Archiving
+  desc: Detects data archiving by APT10, APT28, APT29, APT3, APT35, APT5, Dragonfly, Windshift
+  condition: >
+    spawned_process and
+    (proc.name in (tar, zip, gzip, bzip2, xz, 7z) and
+     (proc.args contains "-c" or proc.args contains "create" or proc.args contains "a"))
+  output: >
+    APT Data Archiving (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1560.001)
+  priority: WARNING
+  tags: [mitre_collection, T1560.001, APT10, APT28, APT29, APT3, APT35, APT5, Dragonfly, Windshift]
+  source: syscall
+
+# T1005: Data from Local System
+- rule: APT_Local_Data_Collection
+  desc: Detects local data collection by APT3, APT39, Dragonfly, Windshift
+  condition: >
+    spawned_process and
+    ((proc.name = find and proc.args contains "-name" and 
+      (proc.args contains "*.doc" or proc.args contains "*.pdf" or proc.args contains "*.xls")) or
+     (proc.name = grep and proc.args contains "-r" and 
+      (proc.args contains "password" or proc.args contains "secret" or proc.args contains "key")))
+  output: >
+    APT Local Data Collection (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1005)
+  priority: WARNING
+  tags: [mitre_collection, T1005, APT3, APT39, Dragonfly, Windshift]
+  source: syscall
+
+# T1074.001: Local Data Staging
+- rule: APT_Local_Data_Staging
+  desc: Detects data staging by APT10, APT28, APT3, APT39, APT41
+  condition: >
+    open_write and
+    (fd.name glob "/tmp/exfil*" or 
+     fd.name glob "/tmp/data*" or
+     fd.name glob "/tmp/collection*" or
+     fd.name glob "/dev/shm/*")
+  output: >
+    APT Local Data Staging (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name technique=T1074.001)
+  priority: HIGH
+  tags: [mitre_collection, T1074.001, APT10, APT28, APT3, APT39, APT41]
+  source: syscall
+
+# T1113: Screen Capture
+- rule: APT_Screen_Capture
+  desc: Detects screen capture attempts by APT28
+  condition: >
+    spawned_process and
+    (proc.name in (scrot, import, xwd, gnome-screenshot) or
+     (proc.cmdline contains "screencapture" or proc.cmdline contains "screenshot"))
+  output: >
+    APT Screen Capture (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1113)
+  priority: HIGH
+  tags: [mitre_collection, T1113, APT28]
+  source: syscall
+
+# T1056.001: Input Capture - Keylogging
+- rule: APT_Keylogging
+  desc: Detects keylogging by APT3, APT35, APT39, APT41, APT5
+  condition: >
+    spawned_process and
+    (proc.name in (keylogger, xinput) or
+     (proc.cmdline contains "/dev/input" and proc.cmdline contains "event"))
+  output: >
+    APT Keylogging Detected (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1056.001)
+  priority: CRITICAL
+  tags: [mitre_collection, T1056.001, APT3, APT35, APT39, APT41, APT5]
+  source: syscall
+
+# ==========================================
+# COMMAND AND CONTROL
+# ==========================================
+
+# T1071.001: Web Protocols
+- rule: APT_Web_C2_Communication
+  desc: Detects web-based C2 communication by APT19, Windshift
+  condition: >
+    spawned_process and
+    ((proc.name in (curl, wget) and 
+      (proc.args contains "http://" or proc.args contains "https://")) or
+     (proc.name = nc and (proc.args contains "-e" or proc.args contains "-c")))
+  output: >
+    APT Web C2 Communication (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1071.001)
+  priority: HIGH
+  tags: [mitre_command_and_control, T1071.001, APT19, Windshift]
+  source: syscall
+
+# T1071: Application Layer Protocol
+- rule: APT_C2_Application_Protocol
+  desc: Detects C2 via application protocols by APT19
+  condition: >
+    spawned_process and
+    (proc.name in (ssh, telnet, ftp) and
+     (proc.args contains "-R" or proc.args contains "-D" or proc.args contains "-L"))
+  output: >
+    APT C2 Application Protocol (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1071)
+  priority: HIGH
+  tags: [mitre_command_and_control, T1071, APT19]
+  source: syscall
+
+# ==========================================
+# EXFILTRATION
+# ==========================================
+
+# T1041: Exfiltration Over C2 Channel
+- rule: APT_Exfiltration_C2
+  desc: Detects data exfiltration over C2 by APT3
+  condition: >
+    spawned_process and
+    ((proc.name in (curl, wget) and proc.args contains "-T") or
+     (proc.name = scp and not proc.pname in (sshd, ssh)))
+  output: >
+    APT Exfiltration Over C2 (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1041)
+  priority: CRITICAL
+  tags: [mitre_exfiltration, T1041, APT3]
+  source: syscall
+
+# T1048.003: Exfiltration Over Unencrypted/Obfuscated Non-C2 Protocol
+- rule: APT_Exfiltration_Alternative_Protocol
+  desc: Detects exfiltration via alternative protocols by APT41
+  condition: >
+    spawned_process and
+    ((proc.name = nc and (proc.args contains ">" or proc.args contains "<")) or
+     (proc.name = socat) or
+     (proc.cmdline contains "ftp" and proc.cmdline contains "put"))
+  output: >
+    APT Exfiltration Alternative Protocol (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1048.003)
+  priority: CRITICAL
+  tags: [mitre_exfiltration, T1048.003, APT41]
+  source: syscall
+
+# T1030: Data Transfer Size Limits
+- rule: APT_Data_Transfer_Size_Limits
+  desc: Detects chunked data transfer by APT28
+  condition: >
+    spawned_process and
+    ((proc.name = split and proc.args contains "-b") or
+     (proc.name = dd and proc.args contains "bs="))
+  output: >
+    APT Data Transfer Size Limits (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1030)
+  priority: WARNING
+  tags: [mitre_exfiltration, T1030, APT28]
+  source: syscall
+
+# ==========================================
+# LATERAL MOVEMENT
+# ==========================================
+
+# T1021.004: SSH
+- rule: APT_SSH_Lateral_Movement
+  desc: Detects SSH lateral movement by APT10, APT28, APT5
+  condition: >
+    spawned_process and
+    (proc.name = ssh and 
+     not proc.pname in (sshd, systemd))
+  output: >
+    APT SSH Lateral Movement (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1021.004)
+  priority: HIGH
+  tags: [mitre_lateral_movement, T1021.004, APT10, APT28, APT5]
+  source: syscall
+
+# T1105: Ingress Tool Transfer
+- rule: APT_Ingress_Tool_Transfer
+  desc: Detects tool download by APT28, APT29, APT35, APT39, Aquatic Panda, Windshift
+  condition: >
+    spawned_process and
+    ((proc.name in (curl, wget) and (proc.args contains "-o" or proc.args contains "-O")) or
+     (proc.name = scp and proc.pname not in (sshd)))
+  output: >
+    APT Ingress Tool Transfer (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1105)
+  priority: HIGH
+  tags: [mitre_command_and_control, T1105, APT28, APT29, APT35, APT39, Aquatic_Panda, Windshift]
+  source: syscall
+
+# ==========================================
+# IMPACT
+# ==========================================
+
+# T1486: Data Encrypted for Impact
+- rule: APT_Data_Encryption_Ransomware
+  desc: Detects ransomware-style encryption by APT41
+  condition: >
+    spawned_process and
+    (proc.name = openssl and proc.args contains "enc" and proc.args contains "-e" and
+     (proc.cmdline contains "-aes" or proc.cmdline contains "-des"))
+  output: >
+    APT Data Encryption for Impact (user=%user.name command=%proc.cmdline 
+    container=%container.name technique=T1486)
+  priority: CRITICAL
+  tags: [mitre_impact, T1486, APT41]
+  source: syscall
+
+# ==========================================
+# KUBERNETES-SPECIFIC DETECTIONS
+# ==========================================
+
+# Kubernetes Service Account Token Access
+- rule: APT_Kubernetes_SA_Token_Access
+  desc: Detects Kubernetes service account token access
+  condition: >
+    open_read and
+    (fd.name = "/var/run/secrets/kubernetes.io/serviceaccount/token" or
+     fd.name glob "/var/run/secrets/kubernetes.io/serviceaccount/*")
+  output: >
+    APT Kubernetes SA Token Access (user=%user.name proc=%proc.name file=%fd.name 
+    container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name)
+  priority: CRITICAL
+  tags: [kubernetes, credential_access, container]
+  source: syscall
+
+# Kubernetes API Server Access from Container
+- rule: APT_Kubernetes_API_Access_From_Container
+  desc: Detects kubectl or API access from within container
+  condition: >
+    spawned_process and
+    container and
+    (proc.name in (kubectl, curl, wget) and
+     (proc.cmdline contains "kubernetes" or proc.cmdline contains "k8s" or 
+      proc.cmdline contains "api-server" or proc.cmdline contains ":6443" or
+      proc.cmdline contains ":8080"))
+  output: >
+    APT Kubernetes API Access from Container (user=%user.name command=%proc.cmdline 
+    container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name)
+  priority: CRITICAL
+  tags: [kubernetes, privilege_escalation, container]
+  source: syscall
+
+# Container Escape Attempt
+- rule: APT_Container_Escape_Attempt
+  desc: Detects container escape attempts
+  condition: >
+    spawned_process and
+    container and
+    ((proc.name in (nsenter, unshare) and (proc.args contains "mount" or proc.args contains "pid")) or
+     (proc.name = docker and (proc.args contains "run" or proc.args contains "exec") and proc.args contains "privileged") or
+     (open_read and (fd.name glob "/proc/*/root/*" or fd.name = "/host")))
+  output: >
+    APT Container Escape Attempt (user=%user.name command=%proc.cmdline 
+    container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name)
+  priority: CRITICAL
+  tags: [kubernetes, privilege_escalation, container_escape]
+  source: syscall
+
+# Privileged Container Detection
+- rule: APT_Privileged_Container_Spawn
+  desc: Detects processes running in privileged containers
+  condition: >
+    spawned_process and
+    container and
+    proc.name in (bash, sh, nc, curl, wget, nmap) and
+    (container.privileged = true or 
+     k8s.pod.privileged = true)
+  output: >
+    APT Privileged Container Process (user=%user.name command=%proc.cmdline 
+    container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name privileged=%container.privileged)
+  priority: HIGH
+  tags: [kubernetes, privilege_escalation, container]
+  source: syscall
+
+# Host Path Mount Access
+- rule: APT_Host_Path_Access
+  desc: Detects access to host paths mounted in container
+  condition: >
+    open_read and
+    container and
+    (fd.name glob "/host/*" or 
+     fd.name glob "/hostfs/*" or
+     fd.name = "/var/run/docker.sock" or
+     fd.name glob "/sys/fs/cgroup/*")
+  output: >
+    APT Host Path Access from Container (user=%user.name proc=%proc.name 
+    file=%fd.name container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name)
+  priority: CRITICAL
+  tags: [kubernetes, privilege_escalation, container]
+  source: syscall
+
+# Container Network Discovery
+- rule: APT_Container_Network_Discovery
+  desc: Detects network discovery from container
+  condition: >
+    spawned_process and
+    container and
+    (proc.name in (nmap, masscan, nc) or
+     (proc.name in (curl, wget) and (proc.cmdline contains "10." or proc.cmdline contains "172." or proc.cmdline contains "192.168.")))
+  output: >
+    APT Container Network Discovery (user=%user.name command=%proc.cmdline 
+    container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name)
+  priority: HIGH
+  tags: [kubernetes, discovery, container, network]
+  source: syscall
+
+# 5G Network Function Targeting
+- rule: APT_5G_Network_Function_Access
+  desc: Detects access to 5G network function services
+  condition: >
+    spawned_process and
+    (proc.cmdline contains "amf" or proc.cmdline contains "smf" or 
+     proc.cmdline contains "upf" or proc.cmdline contains "nrf" or
+     proc.cmdline contains "udm" or proc.cmdline contains "pcf" or
+     proc.cmdline contains "ausf" or proc.cmdline contains "free5gc")
+  output: >
+    APT 5G Network Function Access (user=%user.name command=%proc.cmdline 
+    container=%container.name pod=%k8s.pod.name namespace=%k8s.ns.name)
+  priority: CRITICAL
+  tags: [kubernetes, 5g, telecom, lateral_movement]
+  source: syscall

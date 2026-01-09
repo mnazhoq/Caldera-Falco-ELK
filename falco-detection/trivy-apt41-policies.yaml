@@ -1,0 +1,17 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sPSPAPT41
+metadata:
+  name: apt41-image-policy
+spec:
+  match:
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Pod"]
+  parameters:
+    bannedPackages:
+      - netcat
+      - nmap
+      - curl
+      - wget
+      - socat
+    message: "APT41 risk: banned tools present in image"

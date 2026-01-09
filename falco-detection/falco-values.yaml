@@ -1,0 +1,105 @@
+# Falco Helm values for 5G security monitoring
+driver:
+  kind: ebpf  # Use eBPF (not modern_ebpf for kernel 5.4.0)
+
+falco:
+  # Enable JSON output for easier parsing
+  json_output: true
+  json_include_output_property: true
+  json_include_tags_property: true
+
+  # Include custom rules directory
+  rules_files:
+    - /etc/falco/falco_rules.yaml
+    - /etc/falco/falco_rules.local.yaml
+    - /etc/falco/rules.d
+  
+  # Output configuration
+  file_output:
+    enabled: true
+    keep_alive: false
+    filename: /var/log/falco/events.log
+  
+  stdout_output:
+    enabled: true
+  
+  syslog_output:
+    enabled: false
+  
+  # Program output for webhook integration
+  program_output:
+    enabled: false
+  
+  # HTTP output for centralized logging (optional)
+  http_output:
+    enabled: false
+  
+  # Increase buffer size for high-traffic environments
+  buffered_outputs: true
+  
+  # Rule priority levels
+  priority: debug
+  
+  # Enable syscall event drops logging
+  syscall_event_drops:
+    actions:
+      - log
+      - alert
+    rate: 0.03333
+    max_burst: 10
+
+# Falcosidekick configuration for Elasticsearch
+falcosidekick:
+  enabled: true
+  webui:
+    enabled: false  # disable UI to avoid redis/persistence requirements
+    service:
+      type: ClusterIP
+  config:
+    elasticsearch:
+      # Use internal Kubernetes service DNS
+      hostport: "http://elasticsearch.elastic-stack.svc.cluster.local:9200"
+      index: "falco"
+      type: "_doc"
+      suffix: "daily"
+      # Disable auth (we disabled security in ES)
+      username: ""
+      password: ""
+    webhook:
+      address: ""
+    slack:
+      webhookurl: ""
+      channel: ""
+    # Add your alert destinations here
+
+# Resources for production environment
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# Enable additional mounts for log persistence
+mounts:
+  volumes:
+    - name: falco-logs
+      hostPath:
+        path: /var/log/falco
+        type: DirectoryOrCreate
+    - name: falco-custom-rules
+      configMap:
+        name: falco-custom-rules
+  volumeMounts:
+    - name: falco-logs
+      mountPath: /var/log/falco
+    - name: falco-custom-rules
+      mountPath: /etc/falco/rules.d
+
+# Tolerations for deploying on all nodes
+tolerations:
+  - effect: NoSchedule
+    key: node-role.kubernetes.io/master
+  - effect: NoSchedule
+    key: node-role.kubernetes.io/control-plane

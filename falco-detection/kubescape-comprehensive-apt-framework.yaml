@@ -1,0 +1,389 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubescape-apt-framework
+  namespace: kubescape
+data:
+  apt-framework.json: |
+    {
+      "name": "APT Threat Detection Framework",
+      "description": "Comprehensive security framework for detecting APT attack patterns across 14 APT groups",
+      "scanningScope": {
+        "matches": [
+          "cluster",
+          "file"
+        ]
+      },
+      "controlsNames": [
+        "APT-001-Privileged-Container",
+        "APT-002-Host-Network-Access",
+        "APT-003-Host-Path-Mounts",
+        "APT-004-Service-Account-Token-Access",
+        "APT-005-Insecure-Capabilities",
+        "APT-006-Root-User-Container",
+        "APT-007-Writable-Filesystem",
+        "APT-008-Host-PID-Namespace",
+        "APT-009-Host-IPC-Namespace",
+        "APT-010-No-Resource-Limits",
+        "APT-011-Exposed-Dashboard",
+        "APT-012-Weak-RBAC",
+        "APT-013-Default-Service-Account",
+        "APT-014-Automount-Service-Token",
+        "APT-015-Missing-Network-Policy",
+        "APT-016-Unapproved-Registries",
+        "APT-017-Missing-Security-Context",
+        "APT-018-Dangerous-Commands",
+        "APT-019-SSH-Server-Container",
+        "APT-020-Persistence-Volumes"
+      ]
+    }
+  
+  controls.json: |
+    [
+      {
+        "controlID": "APT-001-Privileged-Container",
+        "name": "APT: Detect Privileged Containers",
+        "description": "Privileged containers can be exploited by APT groups for container escape (APT29, APT41, Dragonfly). T1611.",
+        "remediation": "Remove 'privileged: true' from security context",
+        "rulesNames": [
+          "privileged-container-apt"
+        ]
+      },
+      {
+        "controlID": "APT-002-Host-Network-Access",
+        "name": "APT: Detect Host Network Access",
+        "description": "Host network access enables APT groups to bypass network policies and perform lateral movement (APT10, APT28, APT3). T1599.",
+        "remediation": "Remove 'hostNetwork: true' from pod spec",
+        "rulesNames": [
+          "host-network-access-apt"
+        ]
+      },
+      {
+        "controlID": "APT-003-Host-Path-Mounts",
+        "name": "APT: Detect Host Path Mounts",
+        "description": "Host path mounts allow APT groups to access sensitive host files, escape containers, and establish persistence (APT29, APT32, APT35). T1611.",
+        "remediation": "Remove hostPath volumes or use read-only mounts with specific paths",
+        "rulesNames": [
+          "host-path-mounts-apt"
+        ]
+      },
+      {
+        "controlID": "APT-004-Service-Account-Token-Access",
+        "name": "APT: Service Account Token Exposure",
+        "description": "Exposed service account tokens enable APT groups to access Kubernetes API and escalate privileges (All APT groups). T1552.007.",
+        "remediation": "Set automountServiceAccountToken: false or use dedicated service accounts with minimal permissions",
+        "rulesNames": [
+          "service-account-token-apt"
+        ]
+      },
+      {
+        "controlID": "APT-005-Insecure-Capabilities",
+        "name": "APT: Insecure Linux Capabilities",
+        "description": "Dangerous capabilities like CAP_SYS_ADMIN enable container escape and privilege escalation by APT groups (APT41, Dragonfly). T1611.",
+        "remediation": "Drop all capabilities and only add required ones",
+        "rulesNames": [
+          "insecure-capabilities-apt"
+        ]
+      },
+      {
+        "controlID": "APT-006-Root-User-Container",
+        "name": "APT: Root User in Container",
+        "description": "Running as root simplifies privilege escalation for APT groups (All APT groups). T1068.",
+        "remediation": "Set runAsNonRoot: true and runAsUser to non-zero value",
+        "rulesNames": [
+          "root-user-container-apt"
+        ]
+      },
+      {
+        "controlID": "APT-007-Writable-Filesystem",
+        "name": "APT: Writable Root Filesystem",
+        "description": "Writable filesystems enable APT groups to modify system files, deploy malware, and establish persistence (APT10, APT29, APT32). T1037, T1543.",
+        "remediation": "Set readOnlyRootFilesystem: true",
+        "rulesNames": [
+          "writable-filesystem-apt"
+        ]
+      },
+      {
+        "controlID": "APT-008-Host-PID-Namespace",
+        "name": "APT: Host PID Namespace Sharing",
+        "description": "Host PID namespace enables APT groups to enumerate and kill host processes (APT28, APT29). T1057.",
+        "remediation": "Remove hostPID: true from pod spec",
+        "rulesNames": [
+          "host-pid-namespace-apt"
+        ]
+      },
+      {
+        "controlID": "APT-009-Host-IPC-Namespace",
+        "name": "APT: Host IPC Namespace Sharing",
+        "description": "Host IPC namespace enables APT groups to access shared memory and IPC mechanisms for lateral movement (APT3, APT35). T1559.",
+        "remediation": "Remove hostIPC: true from pod spec",
+        "rulesNames": [
+          "host-ipc-namespace-apt"
+        ]
+      },
+      {
+        "controlID": "APT-010-No-Resource-Limits",
+        "name": "APT: Missing Resource Limits",
+        "description": "Missing resource limits enable denial of service and resource exhaustion by APT groups (APT28, APT41). T1496, T1498.",
+        "remediation": "Set CPU and memory requests/limits",
+        "rulesNames": [
+          "no-resource-limits-apt"
+        ]
+      },
+      {
+        "controlID": "APT-011-Exposed-Dashboard",
+        "name": "APT: Exposed Kubernetes Dashboard",
+        "description": "Exposed dashboards are initial access vectors for APT groups (APT10, APT19, APT32). T1190.",
+        "remediation": "Restrict dashboard access with NetworkPolicy and authentication",
+        "rulesNames": [
+          "exposed-dashboard-apt"
+        ]
+      },
+      {
+        "controlID": "APT-012-Weak-RBAC",
+        "name": "APT: Overly Permissive RBAC",
+        "description": "Weak RBAC enables privilege escalation and lateral movement by APT groups (All APT groups). T1078, T1098.",
+        "remediation": "Apply least privilege principle to all RBAC policies",
+        "rulesNames": [
+          "weak-rbac-apt"
+        ]
+      },
+      {
+        "controlID": "APT-013-Default-Service-Account",
+        "name": "APT: Use of Default Service Account",
+        "description": "Default service accounts may have excessive permissions exploited by APT groups (All APT groups). T1078.",
+        "remediation": "Create dedicated service accounts with minimal permissions",
+        "rulesNames": [
+          "default-service-account-apt"
+        ]
+      },
+      {
+        "controlID": "APT-014-Automount-Service-Token",
+        "name": "APT: Automounted Service Account Tokens",
+        "description": "Auto-mounted tokens are automatically available for APT groups to steal (All APT groups). T1552.007.",
+        "remediation": "Set automountServiceAccountToken: false",
+        "rulesNames": [
+          "automount-service-token-apt"
+        ]
+      },
+      {
+        "controlID": "APT-015-Missing-Network-Policy",
+        "name": "APT: Missing Network Policies",
+        "description": "Missing network policies enable unrestricted lateral movement by APT groups (APT3, APT10, APT28, APT29, APT35). T1021.",
+        "remediation": "Implement NetworkPolicy for all namespaces",
+        "rulesNames": [
+          "missing-network-policy-apt"
+        ]
+      },
+      {
+        "controlID": "APT-016-Unapproved-Registries",
+        "name": "APT: Unapproved Container Registries",
+        "description": "Untrusted registries may host malicious images used by APT groups (APT10, APT32, APT41). T1525.",
+        "remediation": "Use approved registries and implement image scanning",
+        "rulesNames": [
+          "unapproved-registries-apt"
+        ]
+      },
+      {
+        "controlID": "APT-017-Missing-Security-Context",
+        "name": "APT: Missing Pod Security Context",
+        "description": "Missing security context leaves containers vulnerable to APT exploitation (All APT groups).",
+        "remediation": "Define comprehensive security context",
+        "rulesNames": [
+          "missing-security-context-apt"
+        ]
+      },
+      {
+        "controlID": "APT-018-Dangerous-Commands",
+        "name": "APT: Dangerous Commands in Containers",
+        "description": "Shell commands in container specs can be exploited by APT groups for code execution (APT29, APT41). T1059.004.",
+        "remediation": "Avoid bash/sh in container commands, use explicit binaries",
+        "rulesNames": [
+          "dangerous-commands-apt"
+        ]
+      },
+      {
+        "controlID": "APT-019-SSH-Server-Container",
+        "name": "APT: SSH Server in Container",
+        "description": "SSH servers in containers enable persistent access and lateral movement by APT groups (APT10, APT28, APT5). T1021.004, T1505.",
+        "remediation": "Remove SSH servers from containers, use kubectl exec",
+        "rulesNames": [
+          "ssh-server-container-apt"
+        ]
+      },
+      {
+        "controlID": "APT-020-Persistence-Volumes",
+        "name": "APT: Unrestricted Persistent Volume Access",
+        "description": "Unrestricted PV access enables data exfiltration and persistence by APT groups (APT3, APT32, APT39, Dragonfly). T1530.",
+        "remediation": "Implement access controls on persistent volumes",
+        "rulesNames": [
+          "persistence-volumes-apt"
+        ]
+      }
+    ]
+  
+  rules.json: |
+    [
+      {
+        "name": "privileged-container-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "DaemonSet", "StatefulSet", "ReplicaSet", "Job", "CronJob"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects privileged containers that can be exploited for container escape",
+        "remediation": "Remove privileged: true from securityContext",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"DaemonSet\", \"StatefulSet\", \"ReplicaSet\", \"Job\", \"CronJob\"]\n  container := pod.spec.containers[_]\n  container.securityContext.privileged == true\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Container %v is running in privileged mode (APT container escape risk)\", [container.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 9,\n    \"fixPaths\": [],\n    \"failedPaths\": [sprintf(\"spec.containers[%v].securityContext.privileged\", [container.name])],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "host-network-access-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "DaemonSet", "StatefulSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects host network access that enables APT lateral movement",
+        "remediation": "Remove hostNetwork: true",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"DaemonSet\", \"StatefulSet\"]\n  pod.spec.hostNetwork == true\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Pod %v/%v uses host network (APT lateral movement risk)\", [pod.metadata.namespace, pod.metadata.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 8,\n    \"failedPaths\": [\"spec.hostNetwork\"],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "host-path-mounts-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "DaemonSet", "StatefulSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects host path mounts that enable APT container escape",
+        "remediation": "Remove hostPath volumes or make them read-only",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"DaemonSet\", \"StatefulSet\"]\n  volume := pod.spec.volumes[i]\n  volume.hostPath\n  \n  dangerous_paths := [\"/\", \"/etc\", \"/var\", \"/root\", \"/home\", \"/proc\", \"/sys\", \"/boot\"]\n  path := volume.hostPath.path\n  startswith(path, dangerous_paths[_])\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Pod %v/%v mounts dangerous host path %v (APT container escape risk)\", [pod.metadata.namespace, pod.metadata.name, path]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 9,\n    \"failedPaths\": [sprintf(\"spec.volumes[%v].hostPath\", [i])],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "service-account-token-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "StatefulSet", "DaemonSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects auto-mounted service account tokens exploitable by APT groups",
+        "remediation": "Set automountServiceAccountToken: false",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"StatefulSet\", \"DaemonSet\"]\n  not pod.spec.automountServiceAccountToken == false\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Pod %v/%v auto-mounts service account token (APT credential theft risk)\", [pod.metadata.namespace, pod.metadata.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 7,\n    \"fixPaths\": [{\"path\": \"spec.automountServiceAccountToken\", \"value\": false}],\n    \"failedPaths\": [\"spec.automountServiceAccountToken\"],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "insecure-capabilities-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "StatefulSet", "DaemonSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects dangerous Linux capabilities that enable APT privilege escalation",
+        "remediation": "Drop all capabilities and only add necessary ones",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"StatefulSet\", \"DaemonSet\"]\n  container := pod.spec.containers[_]\n  \n  dangerous_caps := [\"SYS_ADMIN\", \"SYS_PTRACE\", \"SYS_MODULE\", \"DAC_READ_SEARCH\", \"DAC_OVERRIDE\", \"NET_ADMIN\", \"NET_RAW\"]\n  capability := container.securityContext.capabilities.add[_]\n  capability in dangerous_caps\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Container %v has dangerous capability %v (APT privilege escalation risk)\", [container.name, capability]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 9,\n    \"failedPaths\": [sprintf(\"spec.containers[%v].securityContext.capabilities.add\", [container.name])],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "root-user-container-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "StatefulSet", "DaemonSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects containers running as root user",
+        "remediation": "Set runAsNonRoot: true and runAsUser to non-zero",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"StatefulSet\", \"DaemonSet\"]\n  container := pod.spec.containers[_]\n  \n  not container.securityContext.runAsNonRoot == true\n  not container.securityContext.runAsUser > 0\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Container %v runs as root (APT privilege escalation risk)\", [container.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 7,\n    \"fixPaths\": [{\"path\": sprintf(\"spec.containers[%v].securityContext.runAsNonRoot\", [container.name]), \"value\": true}],\n    \"failedPaths\": [sprintf(\"spec.containers[%v].securityContext.runAsNonRoot\", [container.name])],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "writable-filesystem-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "StatefulSet", "DaemonSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects writable root filesystem enabling APT persistence",
+        "remediation": "Set readOnlyRootFilesystem: true",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"StatefulSet\", \"DaemonSet\"]\n  container := pod.spec.containers[_]\n  \n  not container.securityContext.readOnlyRootFilesystem == true\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Container %v has writable root filesystem (APT persistence risk)\", [container.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 6,\n    \"fixPaths\": [{\"path\": sprintf(\"spec.containers[%v].securityContext.readOnlyRootFilesystem\", [container.name]), \"value\": true}],\n    \"failedPaths\": [sprintf(\"spec.containers[%v].securityContext.readOnlyRootFilesystem\", [container.name])],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "host-pid-namespace-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "StatefulSet", "DaemonSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects host PID namespace sharing enabling APT process discovery",
+        "remediation": "Remove hostPID: true",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"StatefulSet\", \"DaemonSet\"]\n  pod.spec.hostPID == true\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Pod %v/%v uses host PID namespace (APT process discovery risk)\", [pod.metadata.namespace, pod.metadata.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 8,\n    \"failedPaths\": [\"spec.hostPID\"],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      },
+      {
+        "name": "ssh-server-container-apt",
+        "attributes": {
+          "armoBuiltin": true
+        },
+        "ruleLanguage": "Rego",
+        "match": [
+          {
+            "apiGroups": ["*"],
+            "apiVersions": ["*"],
+            "resources": ["Pod", "Deployment", "StatefulSet", "DaemonSet"]
+          }
+        ],
+        "ruleDependencies": [],
+        "description": "Detects SSH servers in containers used for APT persistence",
+        "remediation": "Remove SSH server from container image",
+        "ruleQuery": "package armo_builtins\n\ndeny[msga] {\n  pod := input[_]\n  pod.kind in [\"Pod\", \"Deployment\", \"StatefulSet\", \"DaemonSet\"]\n  container := pod.spec.containers[_]\n  \n  ssh_indicators := [\"sshd\", \"ssh\", \":22\"]\n  command := concat(\" \", container.command)\n  args := concat(\" \", container.args)\n  combined := concat(\" \", [command, args])\n  \n  contains(lower(combined), ssh_indicators[_])\n  \n  msga := {\n    \"alertMessage\": sprintf(\"Container %v runs SSH server (APT persistence risk)\", [container.name]),\n    \"packagename\": \"armo_builtins\",\n    \"alertScore\": 8,\n    \"failedPaths\": [sprintf(\"spec.containers[%v].command\", [container.name])],\n    \"alertObject\": {\n      \"k8sApiObjects\": [pod]\n    }\n  }\n}"
+      }
+    ]

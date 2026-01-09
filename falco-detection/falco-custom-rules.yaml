@@ -1,0 +1,250 @@
+# Custom Falco rules for 5G network function monitoring
+
+# IP allowlists for NRF and permitted service endpoints
+- list: nrf_ips
+  items: [10.104.44.31]
+
+- list: allowed_service_ips
+  items: [10.103.131.138, 10.107.157.135, 10.106.128.138, 10.96.63.83, 10.107.253.196]
+
+# Detect Caldera Sandcat agent execution
+- rule: Caldera Agent Execution Detected
+  desc: Detect execution of Caldera Sandcat agent in 5G pods
+  condition: >
+    spawned_process and
+    (proc.name in (sandcat, splunkd, manx) or
+     proc.cmdline contains "sandcat" or
+     proc.cmdline contains "app.contact.http")
+  output: >
+    Caldera agent detected in 5G pod
+    (user=%user.name command=%proc.cmdline container=%container.name
+    pod=%k8s.pod.name namespace=%k8s.ns.name image=%container.image)
+  priority: CRITICAL
+  tags: [5g, caldera, c2, intrusion]
+
+# Detect suspicious network connections from 5G NFs
+- rule: 5G Network Function Suspicious Connection
+  desc: Detect connections to non-standard endpoints from 5G network functions
+  condition: >
+    outbound and
+    k8s.ns.name=free5gc and
+    not fd.sip in (nrf_ips, allowed_service_ips) and
+    not fd.sport in (80, 443, 8000, 29518)
+  output: >
+    Suspicious connection from 5G NF
+    (connection=%fd.name pod=%k8s.pod.name namespace=%k8s.ns.name
+    destination=%fd.rip:%fd.rport process=%proc.name)
+  priority: WARNING
+  tags: [5g, network, anomaly]
+
+# Detect configuration file tampering
+- rule: 5G Configuration File Modified
+  desc: Detect modification of 5G core configuration files
+  condition: >
+    open_write and
+    k8s.ns.name=free5gc and
+    (fd.name contains "amfcfg.yaml" or
+     fd.name contains "smfcfg.yaml" or
+     fd.name contains "upfcfg.yaml" or
+     fd.name contains "nrfcfg.yaml")
+  output: >
+    5G configuration file modified
+    (file=%fd.name pod=%k8s.pod.name user=%user.name
+    process=%proc.name command=%proc.cmdline)
+  priority: CRITICAL
+  tags: [5g, config, tampering]
+
+# Detect privilege escalation attempts
+- rule: Privilege Escalation in 5G Pod
+  desc: Detect privilege escalation attempts in 5G network function pods
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (sudo, su, setuid) or
+     proc.cmdline contains "chmod +s")
+  output: >
+    Privilege escalation detected in 5G pod
+    (user=%user.name command=%proc.cmdline pod=%k8s.pod.name
+    container=%container.name)
+  priority: CRITICAL
+  tags: [5g, privilege_escalation]
+
+# Detect credential access attempts
+- rule: Credential Access in 5G Environment
+  desc: Detect attempts to access credentials or secrets
+  condition: >
+    open_read and
+    k8s.ns.name=free5gc and
+    (fd.name contains "/run/secrets" or
+     fd.name contains ".kube/config" or
+     fd.name contains "serviceaccount" or
+     proc.cmdline contains "env" or
+     proc.cmdline contains "printenv")
+  output: >
+    Credential access attempt in 5G pod
+    (file=%fd.name pod=%k8s.pod.name process=%proc.name
+    command=%proc.cmdline user=%user.name)
+  priority: WARNING
+  tags: [5g, credentials, secrets]
+
+# Detect shell spawning in 5G containers
+- rule: Shell Spawned in 5G Container
+  desc: Detect interactive shell spawned in 5G network function container
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    proc.name in (bash, sh, zsh, ash) and
+    container.name in (free5gc-amf, free5gc-smf, free5gc-upf)
+  output: >
+    Shell spawned in 5G container
+    (shell=%proc.name pod=%k8s.pod.name user=%user.name
+    parent=%proc.pname command=%proc.cmdline)
+  priority: WARNING
+  tags: [5g, shell, execution]
+
+# Detect file downloads in 5G pods
+- rule: File Download in 5G Pod
+  desc: Detect file download activities in 5G network function pods
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (wget, curl, nc, netcat) or
+     proc.cmdline contains "download" or
+     proc.cmdline contains "fetch")
+  output: >
+    File download detected in 5G pod
+    (command=%proc.cmdline pod=%k8s.pod.name user=%user.name
+    process=%proc.name)
+  priority: WARNING
+  tags: [5g, download, exfiltration]
+
+# Detect persistence mechanisms
+- rule: Persistence Mechanism in 5G Pod
+  desc: Detect creation of persistence mechanisms
+  condition: >
+    open_write and
+    k8s.ns.name=free5gc and
+    (fd.name startswith "/etc/cron" or
+     fd.name contains "systemd" or
+     fd.name contains ".bashrc" or
+     fd.name contains ".profile")
+  output: >
+    Persistence mechanism created in 5G pod
+    (file=%fd.name pod=%k8s.pod.name process=%proc.name
+    user=%user.name)
+  priority: CRITICAL
+  tags: [5g, persistence, backdoor]
+
+# Detect process injection attempts
+- rule: Process Injection in 5G Pod
+  desc: Detect potential process injection techniques
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (gdb, strace, ptrace) or
+     proc.cmdline contains "LD_PRELOAD")
+  output: >
+    Process injection attempt detected
+    (process=%proc.name command=%proc.cmdline pod=%k8s.pod.name
+    user=%user.name)
+  priority: CRITICAL
+  tags: [5g, injection, exploitation]
+
+# Detect reconnaissance activities
+- rule: Reconnaissance in 5G Environment
+  desc: Detect reconnaissance and discovery activities
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (nmap, masscan, ping, traceroute, dig, nslookup, arp) or
+     proc.cmdline contains "scan" or
+     proc.cmdline contains "ifconfig" or
+     proc.cmdline contains "ip addr")
+  output: >
+    Reconnaissance activity detected
+    (tool=%proc.name command=%proc.cmdline pod=%k8s.pod.name
+    user=%user.name)
+  priority: WARNING
+  tags: [5g, reconnaissance, discovery]
+
+# Detect data exfiltration attempts
+- rule: Data Exfiltration from 5G Pod
+  desc: Detect potential data exfiltration via network tools
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (scp, rsync, ftp, sftp, nc, ncat, socat) or
+     proc.cmdline contains "base64" or
+     proc.cmdline contains "gzip" or
+     proc.cmdline contains "tar")
+  output: >
+    Potential data exfiltration detected
+    (method=%proc.name command=%proc.cmdline pod=%k8s.pod.name
+    user=%user.name)
+  priority: WARNING
+  tags: [5g, exfiltration, data_theft]
+
+# Detect container escape attempts
+- rule: Container Escape Attempt in 5G Pod
+  desc: Detect attempts to escape container isolation
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.cmdline contains "nsenter" or
+     proc.cmdline contains "chroot" or
+     proc.cmdline contains "/proc/self/exe" or
+     proc.cmdline contains "docker.sock")
+  output: >
+    Container escape attempt detected
+    (technique=%proc.cmdline pod=%k8s.pod.name user=%user.name
+    process=%proc.name)
+  priority: CRITICAL
+  tags: [5g, container_escape, breakout]
+
+# Detect lateral movement
+- rule: Lateral Movement from 5G Pod
+  desc: Detect lateral movement attempts to other pods/services
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (ssh, telnet, rsh) or
+     proc.cmdline contains "kubectl" or
+     proc.cmdline contains "curl -k")
+  output: >
+    Lateral movement detected from 5G pod
+    (method=%proc.name command=%proc.cmdline pod=%k8s.pod.name
+    user=%user.name)
+  priority: WARNING
+  tags: [5g, lateral_movement, spread]
+
+# Detect crypto mining
+- rule: Crypto Mining in 5G Pod
+  desc: Detect cryptocurrency mining activity
+  condition: >
+    spawned_process and
+    k8s.ns.name=free5gc and
+    (proc.name in (xmrig, minergate, cpuminer, ethminer) or
+     proc.cmdline contains "stratum" or
+     proc.cmdline contains "mining")
+  output: >
+    Crypto mining detected in 5G pod
+    (process=%proc.name command=%proc.cmdline pod=%k8s.pod.name
+    user=%user.name)
+  priority: CRITICAL
+  tags: [5g, cryptomining, resource_abuse]
+
+# Detect log tampering
+- rule: Log Tampering in 5G Pod
+  desc: Detect attempts to tamper with logs
+  condition: >
+    open_write and
+    k8s.ns.name=free5gc and
+    (fd.name startswith "/var/log" or
+     proc.cmdline contains "logger" or
+     proc.cmdline contains "syslog")
+  output: >
+    Log tampering attempt detected
+    (file=%fd.name process=%proc.name pod=%k8s.pod.name
+    user=%user.name)
+  priority: WARNING
+  tags: [5g, log_tampering, antiforensics]

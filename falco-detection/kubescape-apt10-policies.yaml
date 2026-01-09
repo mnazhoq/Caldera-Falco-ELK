@@ -1,0 +1,137 @@
+# Kubescape Security Policies for APT10 (Stone Panda)
+# Focus: Supply chain, persistence, credential protection for 5G/Free5GC
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apt10-detection-policies
+  namespace: kubescape
+data:
+  apt10-supplychain-policies.yaml: |
+    ---
+    - id: APT10-SUPPLY-001
+      name: Images Using 'latest' Tag
+      description: Images without pinned versions risk supply chain poisoning (T1195.001)
+      category: supply-chain
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS-5.6]
+      check: |
+        spec:
+          containers:
+          - image: ":latest"  # Do not use 'latest'
+      mitigations:
+        - Pin images to immutable tags or digests
+        - Use image scanning on CI/CD
+
+    - id: APT10-SUPPLY-002
+      name: Unsigned/Unverified Images
+      description: Enforce image signature verification policy (cosign/gatekeeper)
+      category: supply-chain
+      severity: CRITICAL
+      frameworks: [NIST-CSF]
+      check: |
+        admission:
+          requiresSignature: true
+      mitigations:
+        - Enforce cosign verification via Gatekeeper/PSP replacement
+        - Maintain trusted registries allowlist
+
+    - id: APT10-SUPPLY-003
+      name: Registry from Untrusted Domain
+      description: Images pulled from unapproved registry domains
+      category: supply-chain
+      severity: WARNING
+      frameworks: [NIST-CSF]
+      check: |
+        imageRegistry:
+          allowlist: ["registry.mycorp.local", "ghcr.io", "gcr.io"]
+      mitigations:
+        - Restrict imagePull to approved registries
+        - Mirror third-party images internally
+
+  apt10-persistence-policies.yaml: |
+    ---
+    - id: APT10-PERSIST-001
+      name: Writable Web Roots in Pods
+      description: Pods exposing writable webroots enable webshell persistence (T1505.003)
+      category: persistence
+      severity: CRITICAL
+      frameworks: [NIST-CSF]
+      check: |
+        volumeMounts:
+          path: [/var/www/html, /usr/share/nginx/html]
+          writable: true
+      mitigations:
+        - Mount web roots read-only
+        - Use sidecar to serve static content
+
+    - id: APT10-PERSIST-002
+      name: Cron Access from Containers
+      description: Detect pods that can write to cron directories (T1053.006)
+      category: persistence
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS]
+      check: |
+        fsAccess:
+          writePaths: [/etc/cron.d, /var/spool/cron]
+      mitigations:
+        - Use readOnlyRootFilesystem: true
+        - Drop capabilities; mount /etc as read-only
+
+  apt10-credential-policies.yaml: |
+    ---
+    - id: APT10-CRED-001
+      name: Secrets in ENV Vars
+      description: Secrets exposed in environment variables are easy to dump (T1542)
+      category: credential-protection
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS]
+      check: |
+        containers:
+        - env:
+          - name: ".*PASSWORD|.*SECRET|.*TOKEN"
+      mitigations:
+        - Prefer secret volumes over ENV
+        - Rotate credentials regularly
+
+    - id: APT10-CRED-002
+      name: MongoDB Without NetworkPolicy
+      description: MongoDB service accessible cluster-wide (exfil risk)
+      category: credential-protection
+      severity: CRITICAL
+      frameworks: [NIST-CSF]
+      check: |
+        networkPolicies:
+          service:
+            name: mongodb
+            policyApplied: false
+      mitigations:
+        - Apply default-deny and allow from NF pods only
+
+  apt10-runtime-policies.yaml: |
+    ---
+    - id: APT10-RUNTIME-001
+      name: Containers Not ReadOnly
+      description: Writable root filesystem increases persistence/exfil risk
+      category: hardening
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS]
+      check: |
+        securityContext:
+          readOnlyRootFilesystem: false
+      mitigations:
+        - Enable readOnlyRootFilesystem: true
+
+    - id: APT10-RUNTIME-002
+      name: Privileged or Dangerous Capabilities
+      description: Containers with privileged=true or dangerous capabilities
+      category: hardening
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS]
+      check: |
+        securityContext:
+          privileged: true
+          capabilities.add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE]
+      mitigations:
+        - Remove privileged mode, drop ALL caps
+        - Add only strictly required capabilities

@@ -1,0 +1,389 @@
+---
+# APT 29 (Cozy Bear) Telecom Attack Abilities
+# Target: Free5GC 5G Core Network in Kubernetes
+# Techniques mapped to MITRE ATT&CK framework
+
+## RECONNAISSANCE & DISCOVERY (APT 29 Phase 1)
+- id: apt29-recon-001
+  name: APT29 - System Information Discovery
+  description: Gather system details, hostname, kernel version (T1082)
+  tactic: reconnaissance
+  technique:
+    attack_id: T1082
+    name: System Information Discovery
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: System Reconnaissance ===" && date
+          echo "Hostname:" && hostname
+          echo "Kernel:" && uname -a
+          echo "Distro:" && cat /etc/os-release | grep NAME
+          echo "CPU Cores:" && nproc
+          echo "Memory:" && free -h | head -2
+          echo "Disk:" && df -h / | tail -1
+
+- id: apt29-recon-002
+  name: APT29 - Network Service Discovery
+  description: Identify 5G NF endpoints and listening services (T1046)
+  tactic: reconnaissance
+  technique:
+    attack_id: T1046
+    name: Network Service Scanning
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Network Service Discovery ===" && date
+          echo "[*] Scanning for 5G Network Functions..."
+          netstat -tuln 2>/dev/null | grep LISTEN || ss -tuln | grep LISTEN
+          echo "[*] Process list search..."
+          ps aux | grep -E 'nrf|amf|smf|upf|udm|pcf|udr|ausf' | grep -v grep
+          echo "[*] Kubernetes service discovery..."
+          cat /var/run/secrets/kubernetes.io/serviceaccount/namespace 2>/dev/null && echo "Running in K8s"
+
+- id: apt29-cred-001
+  name: APT29 - Extract Kubernetes Credentials
+  description: Extract SA token, namespace, and CA certificate (T1552.007)
+  tactic: credential-access
+  technique:
+    attack_id: T1552.007
+    name: Unsecured Credentials - Container API
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: K8s Credential Extraction ===" && date
+          echo "[*] Service Account Token:"
+          cat /var/run/secrets/kubernetes.io/serviceaccount/token 2>/dev/null | head -c 50; echo "..."
+          echo "[*] Namespace:"
+          cat /var/run/secrets/kubernetes.io/serviceaccount/namespace 2>/dev/null
+          echo "[*] API Server Certificate (size):"
+          wc -c /var/run/secrets/kubernetes.io/serviceaccount/ca.crt 2>/dev/null
+
+- id: apt29-cred-002
+  name: APT29 - Environment Variable Harvesting
+  description: Extract secrets from container environment (T1542 / T1552)
+  tactic: credential-access
+  technique:
+    attack_id: T1542
+    name: Environment Variable Manipulation
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Environment Credential Harvesting ===" && date
+          echo "[*] Searching for secrets in environment:"
+          env | grep -iE 'password|secret|key|token|mongodb|database|nrf|auth|api' 2>/dev/null || echo "No obvious secrets found"
+          echo "[*] Full environment dump (first 20 lines):"
+          env | head -20
+
+- id: apt29-cred-003
+  name: APT29 - Configuration File Exfiltration
+  description: Find and extract 5G NF configuration containing credentials (T1552.001)
+  tactic: credential-access
+  technique:
+    attack_id: T1552.001
+    name: Unsecured Credentials - Credentials in Files
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Configuration Exfiltration ===" && date
+          echo "[*] Searching for configuration files..."
+          find /config /etc /app /free5gc -name "*.yaml" -o -name "*.yml" -o -name "*.conf" 2>/dev/null | head -20
+          echo "[*] MongoDB connection strings:"
+          grep -r "mongodb" /config /etc /app /free5gc 2>/dev/null | grep -v ".git" | head -5
+          echo "[*] Database credentials:"
+          grep -r "DB_USER\|DB_PASS\|db.*user\|db.*password" /config /etc /app /free5gc 2>/dev/null | head -5
+
+## PERSISTENCE & LATERAL MOVEMENT (APT 29 Phase 2)
+- id: apt29-persist-001
+  name: APT29 - Create Persistence via Cron Job
+  description: Schedule recurring task for persistence (T1053.006)
+  tactic: persistence
+  technique:
+    attack_id: T1053.006
+    name: Scheduled Task/Job - Cron
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Attempting Persistence (Cron) ===" && date
+          echo "[*] Current crontab:"
+          crontab -l 2>/dev/null || echo "No crontab accessible"
+          echo "[*] System cron jobs:"
+          ls -la /etc/cron.d/ 2>/dev/null | head -5 || echo "Cannot access /etc/cron.d/"
+          echo "[NOTE] Actual cron injection requires elevated privileges"
+
+- id: apt29-persist-002
+  name: APT29 - Account Manipulation Detection Test
+  description: Simulate account enumeration for persistence (T1098)
+  tactic: persistence
+  technique:
+    attack_id: T1098
+    name: Account Manipulation
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Account Enumeration ===" && date
+          echo "[*] Current user:"
+          whoami
+          echo "[*] User ID:"
+          id
+          echo "[*] All users on system:"
+          cat /etc/passwd | cut -d: -f1 | head -10
+          echo "[*] Sudoers check:"
+          sudo -l 2>/dev/null || echo "Cannot check sudoers"
+
+- id: apt29-lateral-001
+  name: APT29 - Lateral Movement via Service Account
+  description: Attempt to reach other K8s services using SA token (T1021.006)
+  tactic: lateral-movement
+  technique:
+    attack_id: T1021.006
+    name: Remote Services - Kubernetes API
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Lateral Movement via K8s API ===" && date
+          echo "[*] Attempting to connect to Kubernetes API..."
+          K8S_HOST=${KUBERNETES_SERVICE_HOST:-kubernetes.default.svc}
+          K8S_PORT=${KUBERNETES_SERVICE_PORT:-443}
+          echo "Target: $K8S_HOST:$K8S_PORT"
+          timeout 3 bash -c "cat < /dev/null > /dev/tcp/$K8S_HOST/$K8S_PORT" 2>&1 && echo "Connected to K8s API" || echo "Connection failed or filtered"
+          echo "[*] Checking for kubectl in container..."
+          which kubectl && echo "kubectl found" || echo "kubectl not available"
+
+- id: apt29-lateral-002
+  name: APT29 - SSH Credential Harvesting
+  description: Search for SSH keys and authorized_hosts (T1552.004)
+  tactic: credential-access
+  technique:
+    attack_id: T1552.004
+    name: Unsecured Credentials - Private Keys
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: SSH Key Hunting ===" && date
+          echo "[*] SSH directory contents:"
+          ls -la ~/.ssh/ 2>/dev/null || echo "No .ssh directory"
+          echo "[*] Searching for SSH keys in system:"
+          find / -name "id_rsa" -o -name "id_dsa" -o -name "id_ecdsa" 2>/dev/null | head -10 || echo "No keys found"
+          echo "[*] Checking SSH config:"
+          cat ~/.ssh/config 2>/dev/null || echo "No SSH config found"
+
+## COMMAND & CONTROL (APT 29 Phase 3)
+- id: apt29-c2-001
+  name: APT29 - DNS Resolution Enumeration
+  description: Enumerate DNS resolvers and attempt C2 domain resolution (T1071.004)
+  tactic: command-and-control
+  technique:
+    attack_id: T1071.004
+    name: Application Layer Protocol - DNS
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: C2 Infrastructure Probing ===" && date
+          echo "[*] DNS Configuration:"
+          cat /etc/resolv.conf 2>/dev/null || echo "Cannot read resolv.conf"
+          echo "[*] Testing DNS resolution:"
+          nslookup localhost 2>/dev/null || dig localhost 2>/dev/null || echo "DNS tools not available"
+          echo "[*] Simulated C2 domain checks:"
+          echo "Would resolve: cozy.internal, apt29.c2.local, threat.home"
+          echo "NOTE: No actual C2 communication (safe mode)"
+
+- id: apt29-c2-002
+  name: APT29 - HTTP Tunnel Test
+  description: Test for outbound HTTP connectivity (T1071.001)
+  tactic: command-and-control
+  technique:
+    attack_id: T1071.001
+    name: Application Layer Protocol - HTTP/HTTPS
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: HTTP C2 Probe ===" && date
+          echo "[*] Testing outbound connectivity:"
+          timeout 2 curl -s -o /dev/null -w "HTTP Response: %{http_code}\n" http://localhost:8080 2>&1 || echo "Cannot reach localhost:8080"
+          echo "[*] Checking for curl/wget:"
+          which curl && echo "curl available" || echo "curl not available"
+          which wget && echo "wget available" || echo "wget not available"
+          echo "[*] Network interface enumeration:"
+          ip addr show 2>/dev/null | grep "inet " | grep -v "127.0.0.1" || echo "Cannot enumerate interfaces"
+
+## EXFILTRATION (APT 29 Phase 4)
+- id: apt29-exfil-001
+  name: APT29 - Data Staging
+  description: Create temporary storage for exfiltrated data (T1074)
+  tactic: exfiltration
+  technique:
+    attack_id: T1074
+    name: Data Staged
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Data Staging ===" && date
+          echo "[*] Checking writable directories:"
+          for dir in /tmp /var/tmp /dev/shm /home; do
+            if [ -w "$dir" ] 2>/dev/null; then
+              echo "  WRITABLE: $dir"
+              ls -lh "$dir" 2>/dev/null | tail -3
+            fi
+          done
+          echo "[*] Disk space available:"
+          df -h /tmp 2>/dev/null | tail -1
+          echo "[*] Simulating data staging..."
+          echo "APT29-EXFIL-$(date +%s)" > /tmp/exfil-marker-$RANDOM 2>/dev/null && echo "Marker created in /tmp" || echo "Cannot write to /tmp"
+
+- id: apt29-exfil-002
+  name: APT29 - Sensitive Data Discovery
+  description: Search for sensitive files (configs, keys, data) (T1083)
+  tactic: exfiltration
+  technique:
+    attack_id: T1083
+    name: File and Directory Discovery
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Sensitive Data Discovery ===" && date
+          echo "[*] Searching for sensitive file patterns:"
+          echo "Looking for: passwords, keys, configs, certificates..."
+          find /config /etc /app /home -type f \( -name "*password*" -o -name "*secret*" -o -name "*.key" -o -name "*.pem" \) 2>/dev/null | head -20
+          echo "[*] Credential dumps in readable locations:"
+          find /root /home -name ".bash_history" -o -name ".env" 2>/dev/null | head -10
+          echo "[*] Database backup files:"
+          find /backup /data /db -name "*.sql" -o -name "*.dump" 2>/dev/null | head -10
+
+- id: apt29-exfil-003
+  name: APT29 - Archive Creation
+  description: Compress sensitive data for exfiltration (T1560.001)
+  tactic: exfiltration
+  technique:
+    attack_id: T1560.001
+    name: Archive Collected Data - Without Compression
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Data Archival ===" && date
+          echo "[*] Testing compression tools:"
+          which tar && echo "tar available" || echo "tar NOT available"
+          which gzip && echo "gzip available" || echo "gzip NOT available"
+          which zip && echo "zip available" || echo "zip NOT available"
+          echo "[*] Creating test archive..."
+          tar czf /tmp/test-apt29-archive-$RANDOM.tar.gz /etc/hostname 2>/dev/null && echo "Archive created successfully" || echo "Cannot create archive"
+          echo "[*] Archive in /tmp:"
+          ls -lh /tmp/*.tar.gz 2>/dev/null | head -5
+
+## EVASION & DEFENSE BYPASS (APT 29 Phase 5)
+- id: apt29-evasion-001
+  name: APT29 - Process Masquerading
+  description: Enumerate process list to plan masquerading (T1036.005)
+  tactic: defense-evasion
+  technique:
+    attack_id: T1036.005
+    name: Masquerading - Match Legitimate Process Name
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Process Analysis for Masquerading ===" && date
+          echo "[*] Common legitimate processes to mimic:"
+          ps aux | grep -E 'systemd|syslog|cron|bash|sh' | grep -v grep | head -10
+          echo "[*] Current process tree:"
+          ps -forest -o pid,ppid,cmd 2>/dev/null | head -15 || pstree -p 2>/dev/null | head -15
+          echo "[*] Temporary files that can mask activity:"
+          ls -la /proc/$$/fd/ 2>/dev/null | head -10
+
+- id: apt29-evasion-002
+  name: APT29 - Log Tampering Enumeration
+  description: Identify and examine log locations (T1070.001)
+  tactic: defense-evasion
+  technique:
+    attack_id: T1070.001
+    name: Indicator Removal - Clear Logs
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Log Location Enumeration ===" && date
+          echo "[*] Checking log directories:"
+          ls -la /var/log/ 2>/dev/null | head -15
+          echo "[*] Recent system logs:"
+          tail -20 /var/log/syslog 2>/dev/null || tail -20 /var/log/messages 2>/dev/null || echo "Cannot read syslog"
+          echo "[*] Container/Pod logs:"
+          [ -f /var/log/pod/audit.log ] && echo "Audit log found" || echo "No audit log"
+          echo "[*] Journal entries (if available):"
+          journalctl --no-pager -n 10 2>/dev/null || echo "journalctl not available"
+
+- id: apt29-evasion-003
+  name: APT29 - Anti-Analysis & Detection Enumeration
+  description: Check for security tools and monitoring (T1007/T1518)
+  tactic: defense-evasion
+  technique:
+    attack_id: T1007
+    name: System Service Discovery
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Security Tool Detection ===" && date
+          echo "[*] Checking for intrusion detection/prevention:"
+          ps aux | grep -iE 'falco|osquery|auditd|aide|tripwire|ossec|snort|suricata' | grep -v grep
+          echo "[*] Checking for container security:"
+          ps aux | grep -iE 'docker|containerd|apparmor|seccomp' | grep -v grep | head -5
+          echo "[*] Checking for EDR/XDR agents:"
+          ls -la /opt/*/bin/ 2>/dev/null | head -10
+          echo "[*] Checking for Kubernetes API rate limiting:"
+          curl -s -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token 2>/dev/null)" \
+            https://kubernetes.default.svc/api/v1/namespaces 2>/dev/null | head -c 100 || echo "Cannot probe K8s API"
+
+## IMPACT (APT 29 Phase 6 - Simulated)
+- id: apt29-impact-001
+  name: APT29 - Service Disruption Enumeration
+  description: Enumerate targets for disruption (T1531/T1499)
+  tactic: impact
+  technique:
+    attack_id: T1531
+    name: Account Access Removal
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Disruption Target Analysis ===" && date
+          echo "[*] Critical services running:"
+          systemctl status 2>/dev/null | grep running | head -10 || ps aux | grep -E 'nrf|amf|smf|upf' | head -10
+          echo "[*] Database services:"
+          ps aux | grep -E 'mongodb|mysql|postgres' | grep -v grep
+          echo "[*] Network services:"
+          netstat -tuln 2>/dev/null | grep LISTEN || ss -tuln | grep LISTEN
+          echo "[*] NOTE: No actual disruption - enumeration only for detection testing"
+
+- id: apt29-impact-002
+  name: APT29 - Resource Consumption Simulation
+  description: Simulate resource-intensive operations (T1499.004)
+  tactic: impact
+  technique:
+    attack_id: T1499.004
+    name: Denial of Service - Application Exhaustion
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT29: Resource Consumption Test ===" && date
+          echo "[*] System resource availability:"
+          free -h | head -3
+          top -b -n 1 | head -15
+          echo "[*] Fork bomb simulation CHECK (NOT EXECUTED):"
+          echo "Would run: :(){ :|:& };:"
+          echo "[*] Actual test: CPU load"
+          uptime
+          echo "[*] NOTE: No actual resource exhaustion - monitoring only"

@@ -1,0 +1,330 @@
+---
+# Falco Rules for APT 29 Detection in Free5GC
+# 5G Telecom-Specific Threat Detection
+# Date: December 16, 2025
+
+- rule: APT29 - Suspicious Kubernetes Secret Access
+  desc: >
+    Detects attempts to read Kubernetes service account tokens, indicating
+    preparation for lateral movement via K8s API (T1552.007)
+  condition: >
+    (open_read or read) and
+    container and
+    (fd.name glob "*serviceaccount*" or 
+     fd.name glob "*secrets*" or
+     fd.path contains "/var/run/secrets/kubernetes.io/") and
+    not proc.name in (kubelet, kube-proxy, kube-apiserver)
+  output: >
+    CRITICAL - APT29 K8s Credential Access
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    File: %fd.name Process: %proc.name (%proc.pid) Args: %proc.args
+  priority: CRITICAL
+  tags: [apt29, lateral_movement, kubernetes, credential_access, 5g]
+
+- rule: APT29 - MongoDB Credential Harvesting
+  desc: >
+    Detects searching for MongoDB connection strings in config files,
+    indicating target reconnaissance for 5G NF databases (T1552.001)
+  condition: >
+    (open_read or read) and
+    container and
+    (fd.name glob "*mongodb*" or 
+     fd.name glob "*.yaml" or
+     fd.name glob "*.yml" or
+     fd.name glob "*.conf" or
+     fd.name glob "*.env") and
+    (proc.name in (grep, cat, bash, sh, find) or
+     proc.args contains "mongodb" or
+     proc.args contains "password")
+  output: >
+    WARNING - APT29 Config File Reconnaissance
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    File: %fd.name Process: %proc.name Args: %proc.args
+  priority: WARNING
+  tags: [apt29, reconnaissance, credential_access, 5g_nf]
+
+- rule: APT29 - 5G Network Function Discovery
+  desc: >
+    Detects processes searching for 5G NF processes (NRF, AMF, SMF, UPF, UDM)
+    indicating reconnaissance of core network (T1082, T1046)
+  condition: >
+    (execve or spawned_process) and
+    container and
+    (proc.args contains "nrf" or
+     proc.args contains "amf" or
+     proc.args contains "smf" or
+     proc.args contains "upf" or
+     proc.args contains "udm" or
+     proc.args contains "pcf" or
+     proc.args contains "udr" or
+     proc.args contains "ausf" or
+     proc.args contains "29518" or
+     proc.args contains "8000" or
+     proc.args contains "netstat" or
+     proc.args contains "ss -tuln") and
+    proc.name in (ps, grep, netstat, ss, bash, sh)
+  output: >
+    CRITICAL - APT29 5G Network Function Reconnaissance
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Args: %proc.args
+  priority: CRITICAL
+  tags: [apt29, reconnaissance, 5g_nf, t1046, t1082]
+
+- rule: APT29 - Kubernetes API Lateral Movement
+  desc: >
+    Detects attempts to connect to Kubernetes API from container,
+    indicating lateral movement via K8s service account (T1021.006)
+  condition: >
+    outbound and
+    container and
+    fd.sip = "10.96.1.1" or fd.sip = "kubernetes.default.svc" and
+    fd.dport in (443, 6443) and
+    not proc.name in (kubelet, kube-proxy, kube-apiserver, kubectl, docker)
+  output: >
+    CRITICAL - APT29 Kubernetes API Lateral Movement Attempt
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Source: %fd.sip:%fd.sport → Destination: %fd.dip:%fd.dport
+    Process: %proc.name Args: %proc.args
+  priority: CRITICAL
+  tags: [apt29, lateral_movement, kubernetes, t1021]
+
+- rule: APT29 - Suspicious SSH Key Enumeration
+  desc: >
+    Detects processes searching for SSH private keys for credential theft (T1552.004)
+  condition: >
+    (open_read or read) and
+    container and
+    (fd.name glob "*/.ssh/*" or
+     fd.name glob "*id_rsa*" or
+     fd.name glob "*id_dsa*" or
+     fd.name glob "*id_ecdsa*" or
+     fd.name glob "*authorized_keys*") and
+    proc.name in (find, grep, cat, bash, sh, python)
+  output: >
+    WARNING - APT29 SSH Key Search (T1552.004)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    File: %fd.name Process: %proc.name Args: %proc.args
+  priority: WARNING
+  tags: [apt29, credential_access, ssh, t1552]
+
+- rule: APT29 - Environment Variable Credential Extraction
+  desc: >
+    Detects processes extracting environment variables containing secrets,
+    including database passwords, API keys, tokens (T1542)
+  condition: >
+    spawned_process and
+    container and
+    (proc.args contains "env" or
+     proc.args contains "printenv" or
+     proc.args contains "export") and
+    proc.name in (env, bash, sh, python, python3, perl) and
+    (proc.pname in (bash, sh) or
+     proc.args contains "password" or
+     proc.args contains "secret" or
+     proc.args contains "token" or
+     proc.args contains "mongodb" or
+     proc.args contains "DATABASE")
+  output: >
+    WARNING - APT29 Environment Variable Extraction (T1542)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Parent: %proc.pname Args: %proc.args
+  priority: WARNING
+  tags: [apt29, credential_access, t1542]
+
+- rule: APT29 - Data Staging in Temporary Directories
+  desc: >
+    Detects creation of files in /tmp or /dev/shm, indicating preparation
+    for data exfiltration (T1074)
+  condition: >
+    (open_write or write or openat) and
+    container and
+    (fd.name glob "/tmp/*" or
+     fd.name glob "/dev/shm/*" or
+     fd.name glob "/var/tmp/*") and
+    proc.name not in (systemd, init, logger, rsyslog)
+  output: >
+    WARNING - APT29 Data Staging
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    File: %fd.name Mode: %evt.type Process: %proc.name (%proc.pid)
+  priority: WARNING
+  tags: [apt29, exfiltration, staging, t1074]
+
+- rule: APT29 - Compression of Sensitive Data
+  desc: >
+    Detects use of tar, gzip, zip to compress files, indicating preparation
+    for data exfiltration (T1560.001)
+  condition: >
+    spawned_process and
+    container and
+    (proc.name in (tar, gzip, zip, bzip2) or
+     proc.args contains "tar" or
+     proc.args contains "gzip" or
+     proc.args contains "zip") and
+    (fd.name glob "/tmp/*" or
+     fd.name glob "/config*" or
+     fd.name glob "/etc/*" or
+     fd.name glob "*.tar.gz" or
+     fd.name glob "*.zip")
+  output: >
+    WARNING - APT29 Data Compression for Exfiltration (T1560.001)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Args: %proc.args
+  priority: WARNING
+  tags: [apt29, exfiltration, compression, t1560]
+
+- rule: APT29 - Log Tampering Attempt
+  desc: >
+    Detects attempts to view, clear, or modify system logs to cover tracks (T1070.001)
+  condition: >
+    (open_read or open_write or execve) and
+    container and
+    (fd.name glob "/var/log/*" or
+     fd.name glob "/var/log/audit/*" or
+     proc.args contains "journalctl" or
+     proc.args contains "rm" and fd.name glob "/var/log/*" or
+     proc.args contains "truncate" and fd.name glob "/var/log/*") and
+    proc.name not in (syslog, rsyslog, journald, logrotate)
+  output: >
+    CRITICAL - APT29 Log Tampering Attempt (T1070.001)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    File: %fd.name Mode: %evt.type Process: %proc.name Args: %proc.args
+  priority: CRITICAL
+  tags: [apt29, defense_evasion, t1070]
+
+- rule: APT29 - Process Masquerading Detection
+  desc: >
+    Detects suspicious processes with names matching system utilities but
+    running from unexpected locations (T1036.005)
+  condition: >
+    spawned_process and
+    container and
+    ((proc.name = "systemd" and proc.exe not glob "*/systemd") or
+     (proc.name = "bash" and container and proc.exe contains "curl") or
+     (proc.name = "sh" and proc.exe contains "python"))
+  output: >
+    WARNING - APT29 Process Masquerading (T1036.005)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Executable: %proc.exe Args: %proc.args
+  priority: WARNING
+  tags: [apt29, defense_evasion, t1036]
+
+- rule: APT29 - DNS Enumeration for C2
+  desc: >
+    Detects DNS resolution attempts to suspicious domains or unusual frequency,
+    indicating C2 infrastructure probing (T1071.004)
+  condition: >
+    outbound and
+    container and
+    fd.dport = 53 and
+    (fd.sip = "8.8.8.8" or fd.sip = "1.1.1.1" or fd.sip = "cozy" or fd.sip = "apt29") and
+    proc.name not in (systemd-resolve, named, kube-dns, coredns)
+  output: >
+    WARNING - APT29 DNS C2 Enumeration (T1071.004)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    DNS Server: %fd.dip Process: %proc.name (%proc.pid) Args: %proc.args
+  priority: WARNING
+  tags: [apt29, command_control, dns, t1071]
+
+- rule: APT29 - HTTP Tunnel C2 Communication
+  desc: >
+    Detects outbound HTTP connections to non-standard ports or suspicious hosts,
+    indicating C2 tunnel (T1071.001)
+  condition: >
+    outbound and
+    container and
+    (fd.dport not in (80, 443, 8080, 8000) or
+     (fd.dport = 443 and container and proc.name not in (curl, wget))) and
+    fd.dip not in ($allowed_service_ips) and
+    proc.name in (curl, wget, python, python3)
+  output: >
+    WARNING - APT29 HTTP C2 Tunnel Attempt (T1071.001)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Destination: %fd.dip:%fd.dport Process: %proc.name Args: %proc.args
+  priority: WARNING
+  tags: [apt29, command_control, http, t1071]
+
+- rule: APT29 - Privilege Escalation Attempt
+  desc: >
+    Detects attempts to escalate privileges via sudo, su, or capability abuse (T1548)
+  condition: >
+    spawned_process and
+    container and
+    (proc.name in (sudo, su) or
+     proc.args contains "sudo" or
+     proc.args contains "su -" or
+     (proc.name = "setcap" and proc.args contains "cap_"))
+  output: >
+    CRITICAL - APT29 Privilege Escalation Attempt (T1548)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Args: %proc.args Parent: %proc.pname
+  priority: CRITICAL
+  tags: [apt29, privilege_escalation, t1548]
+
+- rule: APT29 - Port Scanning Activity
+  desc: >
+    Detects network scanning tools or port scanning attempts to discover
+    additional services (T1046)
+  condition: >
+    spawned_process and
+    container and
+    (proc.name in (nmap, nc, netcat, socat) or
+     proc.args contains "nmap" or
+     proc.args contains "/dev/tcp" or
+     proc.args contains "-z" and proc.args contains "-v")
+  output: >
+    WARNING - APT29 Port Scanning (T1046)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Args: %proc.args
+  priority: WARNING
+  tags: [apt29, reconnaissance, t1046]
+
+- rule: APT29 - Cron Job Persistence
+  desc: >
+    Detects modifications to cron files or crontab for persistence (T1053.006)
+  condition: >
+    (open_write or openat) and
+    container and
+    (fd.name glob "*cron*" or
+     fd.name glob "/etc/cron.d/*" or
+     fd.name glob "/var/spool/cron/*") and
+    proc.name not in (cron, crond, crontab)
+  output: >
+    CRITICAL - APT29 Cron Persistence Attempt (T1053.006)
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    File: %fd.name Process: %proc.name Args: %proc.args
+  priority: CRITICAL
+  tags: [apt29, persistence, t1053]
+
+- rule: APT29 - Reverse Shell Attempt
+  desc: >
+    Detects classic reverse shell patterns (bash/sh spawning network connections)
+  condition: >
+    spawned_process and
+    container and
+    ((proc.name in (bash, sh) and 
+     (proc.args contains "/dev/tcp" or
+      proc.args contains "/dev/udp" or
+      proc.args contains "exec" and proc.args contains "><")) or
+     proc.args glob "*bash -i*" or
+     proc.args glob "*sh -i*")
+  output: >
+    CRITICAL - APT29 Reverse Shell Detected
+    User: %user.name Container: %container.name Pod: %k8s.pod.name
+    Process: %proc.name (%proc.pid) Args: %proc.args
+  priority: CRITICAL
+  tags: [apt29, command_control, reverse_shell]
+
+- rule: APT29 - 5G Core Network Attack Chain Summary
+  desc: >
+    Aggregated detection: Multiple APT 29 indicators (recon + cred access + C2 + exfil)
+    indicates active 5G core compromise
+  condition: >
+    (1 of (APT29_K8s_Credential_Access, APT29_MongoDB_Credential_Harvesting,
+           APT29_5G_NF_Discovery, APT29_Kubernetes_Lateral_Movement,
+           APT29_Cron_Persistence, APT29_Reverse_Shell))
+  output: >
+    ⚠️ CRITICAL - APT29 ATTACK CHAIN DETECTED IN 5G CORE NETWORK ⚠️
+    Namespace: %k8s.ns.name Pod: %k8s.pod.name Container: %container.name
+    Multiple attack indicators detected - Immediate response required!
+  priority: CRITICAL
+  tags: [apt29, attack_chain, 5g_threat, incident_response]

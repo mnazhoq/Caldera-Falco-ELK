@@ -1,0 +1,274 @@
+---
+# Trivy Custom Policies for APT Detection
+# OPA Rego policies for container image and configuration scanning
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trivy-apt-policies
+  namespace: trivy-system
+data:
+  apt-container-policies.rego: |
+    # METADATA
+    # title: "APT: Malicious Binaries Detection"
+    # description: "Detect tools commonly used by APT groups"
+    # custom:
+    #   id: APT-TRIVY-001
+    #   severity: HIGH
+    #   apts: ["APT10", "APT28", "APT29", "APT41"]
+    package user.kubernetes.apt.malicious_binaries
+    
+    deny[msg] {
+      input.layers[_].created_by contains tool
+      malicious_tools := ["nmap", "masscan", "nikto", "sqlmap", "metasploit", "mimikatz", "pypykatz", "hydra", "john", "hashcat"]
+      tool := malicious_tools[_]
+      msg := sprintf("APT Risk: Container includes malicious tool '%s' (T1588.002)", [tool])
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "curl"
+      input.layers[_].created_by contains "http://"
+      not contains(input.layers[_].created_by, "https://")
+      msg := "APT Risk: Container downloads from unencrypted HTTP (T1105)"
+    }
+  
+  apt-credential-theft.rego: |
+    # METADATA
+    # title: "APT: Credential Theft Indicators"
+    # description: "Detect credential dumping tools and techniques"
+    # custom:
+    #   id: APT-TRIVY-002
+    #   severity: CRITICAL
+    #   apts: ["APT28", "APT32", "APT35", "APT39", "APT5", "Aquatic_Panda"]
+    package user.kubernetes.apt.credential_theft
+    
+    deny[msg] {
+      input.layers[_].created_by contains tool
+      cred_tools := ["mimikatz", "pypykatz", "lazagne", "secretsdump", "procdump", "lsassy"]
+      tool := cred_tools[_]
+      msg := sprintf("APT Risk: Credential dumping tool '%s' detected (T1003.001)", [tool])
+    }
+    
+    deny[msg] {
+      input.config.cmd[_] == "/etc/shadow"
+      msg := "APT Risk: Container accesses /etc/shadow (T1003.008)"
+    }
+    
+    deny[msg] {
+      input.config.cmd[_] == "/proc/*/mem"
+      msg := "APT Risk: Container accesses process memory (T1003.007)"
+    }
+  
+  apt-persistence.rego: |
+    # METADATA
+    # title: "APT: Persistence Mechanisms"
+    # description: "Detect persistence techniques used by APT groups"
+    # custom:
+    #   id: APT-TRIVY-003
+    #   severity: HIGH
+    #   apts: ["APT10", "APT29", "APT32", "APT5"]
+    package user.kubernetes.apt.persistence
+    
+    deny[msg] {
+      input.layers[_].created_by contains path
+      persistence_paths := ["crontab", "/etc/cron", ".bashrc", "/etc/init.d", "/etc/systemd"]
+      path := persistence_paths[_]
+      msg := sprintf("APT Risk: Persistence mechanism detected via '%s' (T1053.003, T1037)", [path])
+    }
+    
+    deny[msg] {
+      input.config.cmd[_] contains "systemctl"
+      input.config.cmd[_] contains "enable"
+      msg := "APT Risk: Service persistence mechanism (T1543)"
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "ssh"
+      input.layers[_].created_by contains "authorized_keys"
+      msg := "APT Risk: SSH key persistence mechanism (T1098)"
+    }
+  
+  apt-network-tools.rego: |
+    # METADATA
+    # title: "APT: Network Reconnaissance Tools"
+    # description: "Detect network scanning and enumeration tools"
+    # custom:
+    #   id: APT-TRIVY-004
+    #   severity: HIGH
+    #   apts: ["APT10", "APT29", "APT35", "APT41", "Dragonfly"]
+    package user.kubernetes.apt.network_tools
+    
+    deny[msg] {
+      input.layers[_].created_by contains tool
+      network_tools := ["nmap", "masscan", "zmap", "ncat", "netcat", "socat", "proxychains"]
+      tool := network_tools[_]
+      msg := sprintf("APT Risk: Network tool '%s' found (T1046, T1595.002)", [tool])
+    }
+    
+    deny[msg] {
+      input.config.exposed_ports["22/tcp"]
+      msg := "APT Risk: SSH port exposed in container (T1021.004, T1505)"
+    }
+    
+    deny[msg] {
+      input.config.cmd[_] contains "nc -l"
+      msg := "APT Risk: Reverse shell listener detected (T1071)"
+    }
+  
+  apt-obfuscation.rego: |
+    # METADATA
+    # title: "APT: Obfuscation and Evasion"
+    # description: "Detect obfuscation techniques used by APT groups"
+    # custom:
+    #   id: APT-TRIVY-005
+    #   severity: MEDIUM
+    #   apts: ["APT19", "APT28", "APT29", "APT32", "Windshift"]
+    package user.kubernetes.apt.obfuscation
+    
+    deny[msg] {
+      input.layers[_].created_by contains technique
+      obfuscation := ["base64", "openssl enc", "gpg", "7z", "xor"]
+      technique := obfuscation[_]
+      msg := sprintf("APT Risk: Obfuscation technique '%s' detected (T1027, T1140)", [technique])
+    }
+    
+    deny[msg] {
+      input.config.cmd[_] contains "eval"
+      msg := "APT Risk: Dynamic code evaluation detected (T1059)"
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "chmod +x"
+      input.layers[_].created_by contains "/tmp/"
+      msg := "APT Risk: Executable in /tmp directory (T1036.005)"
+    }
+  
+  apt-privilege-escalation.rego: |
+    # METADATA
+    # title: "APT: Privilege Escalation Indicators"
+    # description: "Detect privilege escalation tools and techniques"
+    # custom:
+    #   id: APT-TRIVY-006
+    #   severity: CRITICAL
+    #   apts: ["APT41", "Dragonfly"]
+    package user.kubernetes.apt.privilege_escalation
+    
+    deny[msg] {
+      input.layers[_].created_by contains exploit
+      exploits := ["dirtycow", "dirtypipe", "pwnkit", "sudoedit", "polkit"]
+      exploit := exploits[_]
+      msg := sprintf("APT Risk: Privilege escalation exploit '%s' detected (T1068)", [exploit])
+    }
+    
+    deny[msg] {
+      input.config.user == "root"
+      msg := "APT Risk: Container runs as root user (T1068)"
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "sudo"
+      input.layers[_].created_by contains "NOPASSWD"
+      msg := "APT Risk: Passwordless sudo configuration (T1548.003)"
+    }
+  
+  apt-data-exfiltration.rego: |
+    # METADATA
+    # title: "APT: Data Exfiltration Tools"
+    # description: "Detect data exfiltration mechanisms"
+    # custom:
+    #   id: APT-TRIVY-007
+    #   severity: HIGH
+    #   apts: ["APT3", "APT28", "APT41", "Dragonfly"]
+    package user.kubernetes.apt.exfiltration
+    
+    deny[msg] {
+      input.layers[_].created_by contains tool
+      exfil_tools := ["scp", "rsync", "ftp", "tftp", "curl", "wget", "nc"]
+      tool := exfil_tools[_]
+      input.layers[_].created_by contains "cron"
+      msg := sprintf("APT Risk: Scheduled exfiltration tool '%s' (T1020, T1048)", [tool])
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "tar"
+      input.layers[_].created_by contains "gz"
+      input.layers[_].created_by contains "/tmp/"
+      msg := "APT Risk: Data archiving for exfiltration (T1560.001)"
+    }
+  
+  apt-webshells.rego: |
+    # METADATA
+    # title: "APT: Web Shell Detection"
+    # description: "Detect web shells used by APT groups"
+    # custom:
+    #   id: APT-TRIVY-008
+    #   severity: CRITICAL
+    #   apts: ["APT29", "APT32", "APT35", "APT5"]
+    package user.kubernetes.apt.webshells
+    
+    deny[msg] {
+      input.layers[_].created_by contains "/var/www/"
+      input.layers[_].created_by contains ".php"
+      input.layers[_].created_by contains "system"
+      msg := "APT Risk: PHP web shell indicators detected (T1505.003)"
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "eval($_"
+      msg := "APT Risk: Eval-based web shell detected (T1505.003)"
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "shell_exec"
+      msg := "APT Risk: Shell execution web shell detected (T1505.003)"
+    }
+  
+  apt-kubernetes-abuse.rego: |
+    # METADATA
+    # title: "APT: Kubernetes API Abuse"
+    # description: "Detect Kubernetes-specific attack tools"
+    # custom:
+    #   id: APT-TRIVY-009
+    #   severity: CRITICAL
+    #   apts: ["All APT groups"]
+    package user.kubernetes.apt.k8s_abuse
+    
+    deny[msg] {
+      input.layers[_].created_by contains tool
+      k8s_tools := ["kubectl", "kubelet", "kubeadm", "helm", "k9s"]
+      tool := k8s_tools[_]
+      msg := sprintf("APT Risk: Kubernetes tool '%s' in container (T1552.007)", [tool])
+    }
+    
+    deny[msg] {
+      input.config.cmd[_] contains "/var/run/secrets/kubernetes.io/serviceaccount/token"
+      msg := "APT Risk: Service account token access (T1552.007)"
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "nsenter"
+      msg := "APT Risk: Container escape tool nsenter detected (T1611)"
+    }
+  
+  apt-suspicious-packages.rego: |
+    # METADATA
+    # title: "APT: Suspicious Package Installations"
+    # description: "Detect suspicious package installations"
+    # custom:
+    #   id: APT-TRIVY-010
+    #   severity: MEDIUM
+    #   apts: ["All APT groups"]
+    package user.kubernetes.apt.suspicious_packages
+    
+    deny[msg] {
+      input.layers[_].created_by contains pkg
+      suspicious_pkgs := ["telnet", "rsh", "rlogin", "vsftpd", "xinetd"]
+      pkg := suspicious_pkgs[_]
+      msg := sprintf("APT Risk: Suspicious package '%s' installed (T1021)", [pkg])
+    }
+    
+    deny[msg] {
+      input.layers[_].created_by contains "pip install"
+      input.layers[_].created_by contains "pwntools"
+      msg := "APT Risk: Exploitation framework pwntools installed (T1587)"
+    }

@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ids
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: suricata-config
+  namespace: ids
+  labels:
+    app: suricata
+Data:
+  suricata.yaml: |
+    %YAML 1.1
+    ---
+    af-packet:
+      - interface: any
+        cluster-type: cluster_flow
+        cluster-id: 99
+        defrag: yes
+        use-mmap: yes
+        tpacket-v3: yes
+        ring-size: 200000
+    # Enable EVE JSON output for ELK
+    outputs:
+      - eve-log:
+          enabled: yes
+          filetype: regular
+          filename: /var/log/suricata/eve.json
+          types:
+            - alert
+            - dns
+            - http
+            - tls
+            - flow
+            - stats
+    stats:
+      enabled: yes
+      interval: 60
+    logging:
+      default-log-level: notice
+      outputs:
+        - console:
+            enabled: yes
+        - file:
+            enabled: yes
+            level: info
+            filename: /var/log/suricata/suricata.log
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: suricata
+  namespace: ids
+  labels:
+    app: suricata
+spec:
+  selector:
+    matchLabels:
+      app: suricata
+  template:
+    metadata:
+      labels:
+        app: suricata
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: suricata
+          image: quay.io/oisf/suricata:6.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - -c
+            - /etc/suricata/suricata.yaml
+            - -i
+            - any
+            - --af-packet
+          securityContext:
+            privileged: true
+            capabilities:
+              add: ["NET_ADMIN", "NET_RAW"]
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "1500m"
+              memory: "1Gi"
+          volumeMounts:
+            - name: suricata-config
+              mountPath: /etc/suricata/suricata.yaml
+              subPath: suricata.yaml
+              readOnly: true
+            - name: varlog
+              mountPath: /var/log/suricata
+      volumes:
+        - name: suricata-config
+          configMap:
+            name: suricata-config
+        - name: varlog
+          hostPath:
+            path: /var/log/suricata
+            type: DirectoryOrCreate
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+          effect: NoSchedule

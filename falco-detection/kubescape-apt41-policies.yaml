@@ -1,0 +1,28 @@
+apiVersion: opa.kubescape.io/v1
+kind: KubescapeFramework
+metadata:
+  name: apt41-linux-safe
+spec:
+  controls:
+    - name: APT41-Privileged-Container-Check
+      rego: |
+        package apt41.privileged
+        deny[reason] {
+          input.review.object.spec.containers[_].securityContext.privileged == true
+          reason := "Privileged container detected (APT41 risk)"
+        }
+    - name: APT41-SA-Token-Mount
+      rego: |
+        package apt41.satoken
+        deny[msg] {
+          input.review.object.spec.volumes[_].projected.sources[_].serviceAccountToken
+          msg := "ServiceAccountToken projected to pod (APT41 risk)"
+        }
+    - name: APT41-HostPath-Restriction
+      rego: |
+        package apt41.hostpath
+        deny[path] {
+          v := input.review.object.spec.volumes[_]
+          v.hostPath
+          path := sprintf("HostPath mount: %v", [v.hostPath.path])
+        }

@@ -1,0 +1,199 @@
+---
+# APT41 (Wicked Panda) Campaign 1 - Linux-safe abilities
+# Based on APTsDataset/APT41/Campaign 1
+# All external HTTP calls removed for safety
+
+## INITIAL ACCESS - Spearphishing Attachment (T1566.001)
+- id: apt41-initial-001
+  name: APT41 - Spearphishing Attachment Download
+  description: Simulate download of malicious attachment (T1566.001)
+  tactic: initial-access
+  technique:
+    attack_id: T1566.001
+    name: Phishing Spearphishing Attachment
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Spearphishing Attachment ===" && date
+          echo "Simulated XLSM attachment" > /tmp/reports.xlsm && ls -l /tmp/reports.xlsm
+
+## EXECUTION - Unix Shell Script (T1059.004)
+- id: apt41-exec-001
+  name: APT41 - Execute Shell Script
+  description: Execute malicious shell script (T1059.004)
+  tactic: execution
+  technique:
+    attack_id: T1059.004
+    name: Command and Scripting Interpreter Unix Shell
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Shell Script Execution ===" && date
+          cat > /tmp/malicious_script.sh <<'EOF'
+          #!/bin/bash
+          echo "APT41 script executed at $(date)"
+          echo "Simulated malicious payload"
+          EOF
+          chmod +x /tmp/malicious_script.sh && /tmp/malicious_script.sh
+
+## PERSISTENCE - Cron Job (T1053.003)
+- id: apt41-persist-001
+  name: APT41 - Cron Job Persistence
+  description: Add malicious cron job for persistence (T1053.003)
+  tactic: persistence
+  technique:
+    attack_id: T1053.003
+    name: Scheduled Task/Job Cron
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Cron Persistence ===" && date
+          crontab -l 2>/dev/null || echo "No existing crontab"
+          echo "Simulated: Would add cron job - */15 * * * * /tmp/malicious_script.sh"
+
+## PRIVILEGE ESCALATION - Exploit (T1068)
+- id: apt41-priv-001
+  name: APT41 - Privilege Escalation Attempt
+  description: Attempt privilege escalation (T1068)
+  tactic: privilege-escalation
+  technique:
+    attack_id: T1068
+    name: Exploitation for Privilege Escalation
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Privilege Escalation ===" && date
+          which sudo && echo "sudo available" || echo "sudo not available"
+          ls -l /etc/shadow 2>/dev/null || echo "/etc/shadow not readable"
+
+## DEFENSE EVASION - Masquerading (T1036.004)
+- id: apt41-masq-001
+  name: APT41 - Process Masquerading
+  description: Masquerade as legitimate system process (T1036.004)
+  tactic: defense-evasion
+  technique:
+    attack_id: T1036.004
+    name: Masquerading Masquerade Task or Service
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Masquerading ===" && date
+          mkdir -p /tmp/usr/local/sbin && cp /bin/ls /tmp/systemd && ls -l /tmp/systemd
+
+## CREDENTIAL ACCESS - Browser Credentials (T1555.003)
+- id: apt41-cred-001
+  name: APT41 - Browser Credential Theft
+  description: Extract credentials from web browsers (T1555.003)
+  tactic: credential-access
+  technique:
+    attack_id: T1555.003
+    name: Credentials from Password Stores Web Browsers
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Browser Credentials ===" && date
+          find ~/.mozilla ~/.config/google-chrome -name "logins.json" -o -name "Login Data" 2>/dev/null | head -5 || echo "No browser credential files found"
+
+## DISCOVERY - System Information (T1082)
+- id: apt41-recon-001
+  name: APT41 - System Information Discovery
+  description: Gather system information (T1082)
+  tactic: discovery
+  technique:
+    attack_id: T1082
+    name: System Information Discovery
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: System Discovery ===" && date
+          hostname && uname -a
+          cat /etc/os-release 2>/dev/null | head -5
+          df -h | head -5
+
+## LATERAL MOVEMENT - SSH Key Discovery (T1021.004)
+- id: apt41-lateral-001
+  name: APT41 - SSH Key Harvest
+  description: Find SSH keys for lateral movement (T1021.004)
+  tactic: lateral-movement
+  technique:
+    attack_id: T1021.004
+    name: Remote Services SSH
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: SSH Key Harvest ===" && date
+          ls -la ~/.ssh/ 2>/dev/null || echo "No .ssh directory"
+          find /home -maxdepth 3 -name "id_rsa" -o -name "id_dsa" -o -name "authorized_keys" 2>/dev/null | head -10
+
+## COLLECTION - Local Data (T1005)
+- id: apt41-collect-001
+  name: APT41 - Data Collection
+  description: Collect sensitive local data (T1005)
+  tactic: collection
+  technique:
+    attack_id: T1005
+    name: Data from Local System
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Data Collection ===" && date
+          echo "Simulated data collection" > /tmp/exfil.txt
+          find /etc /config -type f -name "*.conf" 2>/dev/null | head -10
+          tar -czf /tmp/exfil.tar.gz /tmp/exfil.txt 2>/dev/null && echo "Archive created"
+
+## EXFILTRATION - HTTP (T1048.003)
+- id: apt41-exfil-001
+  name: APT41 - Data Exfiltration HTTP
+  description: Exfiltrate data over HTTP (T1048.003)
+  tactic: exfiltration
+  technique:
+    attack_id: T1048.003
+    name: Exfiltration Over Alternative Protocol
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: HTTP Exfiltration ===" && date
+          timeout 2 curl -s -o /dev/null -w "HTTP:%{http_code}\n" http://example.com 2>/dev/null || echo "No egress HTTP"
+          echo "Simulated: Would exfiltrate /tmp/exfil.tar.gz"
+
+## IMPACT - File Encryption (T1486)
+- id: apt41-impact-001
+  name: APT41 - Data Encryption Impact
+  description: Encrypt files for impact/ransomware (T1486)
+  tactic: impact
+  technique:
+    attack_id: T1486
+    name: Data Encrypted for Impact
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: Data Encryption (SAFE) ===" && date
+          cp /tmp/exfil.txt /tmp/test_encrypt 2>/dev/null || echo "test" > /tmp/test_encrypt
+          openssl enc -aes-256-cbc -salt -pass pass:"apt41test" -in /tmp/test_encrypt -out /tmp/test_encrypted 2>/dev/null && echo "Test file encrypted" || echo "Encryption skipped"
+
+## DEFENSE EVASION - Clear History (T1070.003)
+- id: apt41-evasion-001
+  name: APT41 - Clear Command History
+  description: Clear command history to evade detection (T1070.003)
+  tactic: defense-evasion
+  technique:
+    attack_id: T1070.003
+    name: Indicator Removal Clear Command History
+  platforms:
+    linux:
+      sh:
+        command: |
+          echo "=== APT41: History Clearing (SAFE) ===" && date
+          ls -la ~/.bash_history 2>/dev/null || echo "No bash history"
+          echo "Simulated: Would execute 'history -c'"

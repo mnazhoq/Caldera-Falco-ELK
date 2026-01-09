@@ -1,0 +1,49 @@
+rules:
+  - rule: APT41_Spearphish_Attachment_Download
+    desc: Detect creation of suspicious attachment in /tmp (xlsm)
+    condition: evt.type in (open,creat) and fd.name startswith /tmp/ and fd.name endswith .xlsm
+    output: "APT41 Spearphish attachment created: %fd.name"
+    priority: WARNING
+    tags: [ apt41, initial-access, T1566.001 ]
+
+  - rule: APT41_Script_Execution
+    desc: Detect execution of script from /tmp
+    condition: spawn_process and proc.cmdline contains "/tmp/malicious_script.sh"
+    output: "APT41 script executed: %proc.cmdline"
+    priority: NOTICE
+    tags: [ apt41, execution, T1059.004 ]
+
+  - rule: APT41_Cron_Enumeration
+    desc: Detect reading cron directories
+    condition: evt.type=open and fd.name startswith /etc/cron
+    output: "APT41 cron enumeration: %fd.name"
+    priority: NOTICE
+    tags: [ apt41, persistence, T1053.003 ]
+
+  - rule: APT41_Masquerade_Copy
+    desc: Copying system binary to masquerade under /tmp/usr/local/sbin/systemd
+    condition: evt.type in (open,creat) and fd.name=/tmp/usr/local/sbin/systemd
+    output: "APT41 masquerade binary write: %fd.name"
+    priority: WARNING
+    tags: [ apt41, defense-evasion, T1036.004 ]
+
+  - rule: APT41_SSH_Key_Discovery
+    desc: Find authorized_keys files under /home
+    condition: evt.type=open and fd.name contains "/.ssh/authorized_keys" and fd.name startswith /home/
+    output: "APT41 SSH keys discovery: %fd.name"
+    priority: NOTICE
+    tags: [ apt41, lateral-movement, T1021.004 ]
+
+  - rule: APT41_HTTP_Exfil_Probe
+    desc: Curl egress to external http endpoints (probe)
+    condition: (evt.type=connect and fd.l4proto=TCP and fd.sport in (80,8080) and proc.name=curl)
+    output: "APT41 HTTP exfil probe by curl to %fd.rip:%fd.rport"
+    priority: NOTICE
+    tags: [ apt41, exfiltration, T1048 ]
+
+  - rule: APT41_DNS_Lookup
+    desc: DNS resolution activity (nslookup/dig)
+    condition: spawn_process and (proc.name in (nslookup, dig))
+    output: "APT41 DNS lookup via %proc.name: %proc.cmdline"
+    priority: INFO
+    tags: [ apt41, c2, T1071.004 ]

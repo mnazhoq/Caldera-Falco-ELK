@@ -1,0 +1,319 @@
+# Kubescape Security Policies for APT 29 Detection
+# Framework: NIST-CSF, CIS Kubernetes Benchmark, PCI-DSS
+# Target: Free5GC in Kubernetes
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apt29-detection-policies
+  namespace: kubescape
+data:
+  apt29-rbac-policies.yaml: |
+    ---
+    # RBAC & Access Control Policies
+    # APT 29 often escalates via over-permissive service accounts
+    
+    - id: APT29-RBAC-001
+      name: Suspicious Service Account with Cluster-Admin Role
+      description: >
+        Detects service accounts bound to cluster-admin role, enabling lateral movement.
+        APT 29 uses this for K8s API compromise (T1021.006).
+      category: access-control
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.1.1]
+      check: |
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata:
+          # Binding any user/SA to cluster-admin is highly suspicious
+        roleRef:
+          name: cluster-admin
+        subjects: []  # Any subject here is a risk
+      mitigations:
+        - Use least privilege roles instead of cluster-admin
+        - Audit RBAC bindings regularly
+        - Restrict service account creation
+    
+    - id: APT29-RBAC-002
+      name: Service Account with Wildcard Permissions
+      description: >
+        Detects wildcard (*) in Role/ClusterRole permissions, allowing any action.
+        Enables privilege escalation and persistence.
+      category: access-control
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.1.5]
+      check: |
+        rules:
+        - apiGroups: ["*"]      # Danger: allows all API groups
+          resources: ["*"]      # Danger: allows all resources
+          verbs: ["*"]          # Danger: allows all actions
+      mitigations:
+        - Specify explicit API groups (core, batch, apps, etc.)
+        - Limit resources to minimum required (pods, services, secrets)
+        - Restrict verbs to actual needs (get, list, create, delete)
+    
+    - id: APT29-RBAC-003
+      name: Service Account with Secret Access
+      description: >
+        Detects service accounts with permission to read/list Secrets,
+        enabling credential theft from etcd or mounted volumes (T1552.007).
+      category: credential-access
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.1.5]
+      check: |
+        rules:
+        - apiGroups: [""]
+          resources: ["secrets"]  # DANGER: reads all secrets!
+          verbs: ["get", "list", "watch"]
+      mitigations:
+        - Remove secret access from most service accounts
+        - Use Kubernetes network policies to restrict etcd access
+        - Enable encryption at rest for secrets
+
+  apt29-container-policies.yaml: |
+    ---
+    # Container Security & Privilege Policies
+    # APT 29 exploits container misconfigurations for privilege escalation
+    
+    - id: APT29-CONTAINER-001
+      name: Privileged Container in 5G Namespace
+      description: >
+        Detects privileged containers in free5gc namespace.
+        Privileged containers can breakout and compromise the host (T1548.004).
+      category: privilege-escalation
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.2.1]
+      check: |
+        containers:
+        - securityContext:
+            privileged: true  # DANGER: full host access
+      mitigations:
+        - Remove privileged: true unless absolutely necessary
+        - Use specific capabilities instead (NET_ADMIN, SYS_ADMIN)
+        - Run in restricted Pod Security Standard
+
+    - id: APT29-CONTAINER-002
+      name: Container Running as Root
+      description: >
+        Detects containers not running as non-root user.
+        Root containers enable privilege escalation attacks (T1548).
+      category: privilege-escalation
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS-5.2.3]
+      check: |
+        containers:
+        - securityContext:
+            runAsUser: 0  # DANGER: running as root
+      mitigations:
+        - Specify runAsUser > 0
+        - Use runAsNonRoot: true
+        - Verify all processes in container don't need root
+
+    - id: APT29-CONTAINER-003
+      name: Container with Dangerous Capabilities
+      description: >
+        Detects containers with dangerous Linux capabilities that enable privilege escalation.
+        APT 29 uses this for kernel exploitation (T1548).
+      category: privilege-escalation
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.2.8]
+      check: |
+        containers:
+        - securityContext:
+            capabilities:
+              add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE, CAP_SETUID]
+      dangerous_capabilities:
+        - SYS_ADMIN        # Allows many dangerous operations
+        - NET_ADMIN        # Network configuration
+        - SYS_PTRACE       # Process tracing (ptrace(2))
+        - CAP_SETUID       # Change UID, privilege escalation
+        - SYS_MODULE       # Load/unload kernel modules
+        - SYS_BOOT         # System reboot
+      mitigations:
+        - Remove all unnecessary capabilities
+        - Use drop: [ALL] and add only required ones
+        - Use seccomp or AppArmor to restrict syscalls
+
+  apt29-network-policies.yaml: |
+    ---
+    # Network Security Policies
+    # APT 29 uses lateral movement and C2 across networks
+    
+    - id: APT29-NETWORK-001
+      name: No Network Policy in 5G Namespace
+      description: >
+        Detects free5gc namespace without NetworkPolicy.
+        APT 29 can move laterally between all pods without restriction (T1021.006).
+      category: lateral-movement
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.5.1]
+      check: |
+        networkPolicies:
+          count: 0  # DANGER: no policies = unrestricted traffic
+      impact: |
+        - Pod-to-pod traffic unrestricted
+        - C2 communication unblocked
+        - Lateral movement unrestricted
+      mitigations:
+        - Create default-deny NetworkPolicy
+        - Allow only necessary pod-to-pod connections
+        - Deny egress to suspicious domains/IPs
+
+    - id: APT29-NETWORK-002
+      name: Unrestricted Egress to External Networks
+      description: >
+        Detects pods with unrestricted egress, enabling data exfiltration (T1041, T1020).
+      category: exfiltration
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.5.1]
+      check: |
+        networkPolicies:
+        - policyTypes: [Ingress, Egress]
+          egress:
+          - to:
+            - namespaceSelector: {}  # DANGER: allows all external
+      mitigations:
+        - Restrict egress to specific IPs/domains
+        - Block DNS to suspicious domains
+        - Whitelist external endpoints only
+
+    - id: APT29-NETWORK-003
+      name: C2 Communication Patterns Detected
+      description: >
+        Detects unusual network traffic patterns matching C2 behavior.
+        APT 29 uses DNS, HTTP, and HTTPS for C2 (T1071).
+      category: command-control
+      severity: WARNING
+      frameworks: [NIST-CSF]
+      detection_indicators:
+        - DNS requests to suspicious domains (apt*, cozy*, threat*)
+        - HTTP POST to non-standard ports (7010, 7012, 8022, 8443)
+        - Beaconing patterns (periodic connections)
+        - Large data transfers out of the cluster
+      mitigations:
+        - Monitor DNS queries from pods
+        - Use DNS filtering/blocking
+        - Implement WAF for egress HTTP(S)
+        - Use eBPF monitors for traffic analysis
+
+  apt29-secret-policies.yaml: |
+    ---
+    # Secret & Credential Protection Policies
+    # APT 29 prioritizes credential harvesting
+    
+    - id: APT29-SECRET-001
+      name: Unencrypted Secrets in etcd
+      description: >
+        Detects if secrets are stored unencrypted in etcd.
+        APT 29 compromises etcd to steal all credentials (T1552.007).
+      category: credential-protection
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.6.5]
+      check: |
+        apiServerArgs:
+          encryption-provider-config: null  # DANGER: no encryption!
+      impact: |
+        - All secrets in plaintext in etcd
+        - Database passwords, API keys compromised
+        - Kubernetes bootstrap tokens exposed
+      mitigations:
+        - Enable EncryptionConfiguration for secrets
+        - Use KMS provider (AWS KMS, Azure Keyvault, Vault)
+        - Rotate all passwords after suspected breach
+
+    - id: APT29-SECRET-002
+      name: Secrets Mounted as Environment Variables
+      description: >
+        Detects secrets exposed via environment variables.
+        APT 29 easily extracts ENV vars to steal secrets (T1542).
+      category: credential-protection
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS-5.6]
+      check: |
+        containers:
+        - env:
+          - name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: mysecret
+                key: password
+      mitigations:
+        - Use secret volumes instead of env variables
+        - Or use mounted files: valueFrom.secretKeyRef
+        - Minimize number of env vars with secrets
+
+    - id: APT29-SECRET-003
+      name: Default Service Account Used
+      description: >
+        Detects pods using default service account (high permissions).
+        APT 29 uses default SA to access K8s API and other namespaces.
+      category: lateral-movement
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS-5.1.4]
+      check: |
+        spec:
+          serviceAccountName: default  # DANGER: overprivileged
+      mitigations:
+        - Create namespace-specific service accounts
+        - Bind them to minimal RBAC roles
+        - Disable automounting of default SA tokens
+
+  apt29-audit-policies.yaml: |
+    ---
+    # Audit & Logging Policies
+    # APT 29 tries to evade detection and tamper with logs
+    
+    - id: APT29-AUDIT-001
+      name: Audit Logging Disabled
+      description: >
+        Detects if Kubernetes audit logging is disabled.
+        APT 29 tampers with or disables audit logs to cover tracks (T1070.001).
+      category: defense-evasion
+      severity: CRITICAL
+      frameworks: [NIST-CSF, CIS-5.7.1]
+      check: |
+        apiServerArgs:
+          audit-log-path: null  # DANGER: no audit trail!
+      impact: |
+        - No record of API access
+        - Privilege escalation not logged
+        - Secret access not audited
+        - Impossible to detect lateral movement
+      mitigations:
+        - Enable audit logging with audit-log-path
+        - Log to external system (syslog, ELK, etc.)
+        - Protect audit logs with RBAC
+        - Alert on suspicious audit patterns
+
+    - id: APT29-AUDIT-002
+      name: Insufficient Audit Log Retention
+      description: >
+        Detects audit logs kept for < 30 days.
+        APT 29 can evade detection by waiting past log retention.
+      category: defense-evasion
+      severity: WARNING
+      frameworks: [NIST-CSF, CIS-5.7]
+      check: |
+        auditPolicy:
+          logMaxAge: 7  # DANGER: only 7 days
+      mitigations:
+        - Set logMaxAge to >= 30 days
+        - Export logs to external storage (S3, ELK, Splunk)
+        - Enable immutable log storage where possible
+
+---
+# APT 29 Detection Summary
+# These policies help detect the full attack chain:
+# 1. Reconnaissance (RBAC, Network policies check)
+# 2. Credential Access (Secret, RBAC, Container policies)
+# 3. Privilege Escalation (Container, RBAC, Capabilities)
+# 4. Lateral Movement (Network, RBAC, Service Account)
+# 5. Persistence (Audit, Network, RBAC)
+# 6. Exfiltration (Network, Audit, Secret)
+# 7. Defense Evasion (Audit, Network, Capabilities)
+
+# To apply these in Kubescape:
+# 1. Save as kubescape-apt29-policies.yaml
+# 2. Create in cluster: kubectl apply -f kubescape-apt29-policies.yaml
+# 3. Configure Kubescape to scan against these policies
+# 4. Export results to Elasticsearch for visualization in Kibana

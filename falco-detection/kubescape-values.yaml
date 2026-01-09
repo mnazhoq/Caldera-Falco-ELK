@@ -1,0 +1,57 @@
+---
+# Kubescape Helm values with ELK integration
+capabilities:
+  runtimeObservability: true
+  networkPolicies: false
+  complianceScanScheduler: true
+
+telemetry:
+  enabled: false
+
+# Kubescape storage - use emptyDir instead of PVC for test
+storage:
+  persistence:
+    enabled: false
+    # Alternative: use emptyDir
+  emptyDir:
+    enabled: true
+    sizeLimit: 5Gi
+
+# Enable image scanning
+imageScan:
+  enabled: true
+  registries: []
+
+# Optional: set reportSchedule for regular compliance scans
+reportSchedule: "0 2 * * *"  # Daily at 2 AM
+
+# Operator settings
+operator:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Kubescape API server
+kubescape:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Node agent for runtime security
+nodeAgent:
+  enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
